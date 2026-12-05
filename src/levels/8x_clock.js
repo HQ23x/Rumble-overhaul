@@ -73,7 +73,7 @@ LVX.level('8-3',{name:'8-3 Neon Clockworks',sub:'Keep time with the city',theme:
     B.plat(12,{kind:'brick',w:7}).apples(4);
     B.phase(3,{gap:2.4,period:3,on:2,w:3,glow:NE});
     B.phase(3,{gap:2.4,period:3,on:2,phase:-1,w:3,glow:NE});
-    B.plat(12,{gap:2.4,dy:.4,kind:'brick',w:5}); B.blade(-8,{phase:0,color:0xb8946a}); B.blade(-3,{phase:1.3,color:0xb8946a}); B.apples(3);
+    B.plat(20,{gap:2.4,dy:.4,kind:'brick',w:5}); B.blade(-15,{phase:0,color:0xb8946a}); B.blade(-5,{phase:1.3,color:0xb8946a}); B.apples(3);
     B.plat(9,{gap:2.6,dy:.4,kind:'brick',w:7}); B.walker(-7,-2,{model:'drone',spd:2.2}); B.cp(-3);                            // CP1
     B.turn('N',{gap:2.2,size:7});
     B.plat(6,{kind:'brick',w:5}); B.button(-2,'a',{dur:7,color:NE});
@@ -90,7 +90,7 @@ LVX.level('8-3',{name:'8-3 Neon Clockworks',sub:'Keep time with the city',theme:
     B.turn('N',{gap:2.2,size:7});
     B.phase(3,{gap:2.4,period:2.8,on:1.9,w:3,glow:NE});
     B.phase(3,{gap:2.4,period:2.8,on:1.9,phase:-.95,w:3,off:-1,glow:NE});
-    B.plat(12,{gap:2.4,dy:.4,kind:'brick',w:5}); B.blade(-8,{phase:.5,color:0xb8946a}); B.spikes(-3,2,{phase:1}); B.apples(3);
+    B.plat(14,{gap:2.4,dy:.4,kind:'brick',w:5}); B.blade(-9,{phase:.5,color:0xb8946a}); B.spikes(-2.5,2,{phase:1}); B.apples(3);
     B.plat(9,{gap:2.6,dy:.4,kind:'brick',w:8}).apples(2); B.cp(-3);                                                          // CP4
     B.turn('W',{gap:2.2,size:7});
     B.plat(5,{kind:'brick',w:5}); B.button(-2,'b',{dur:6,color:NE});

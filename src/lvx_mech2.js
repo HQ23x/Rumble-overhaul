@@ -24,7 +24,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
   B.phase=(len,o)=>{ o=o||{}; const m=mk(len,o), P=o.period||3.2, on=o.on||1.9, ph=o.phase||0;
     const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=slabVis(m.r,m.top,o.color||T().mech,o.glow||T().glow); child(col.mesh,g);
     const h={...col,g,P,on,ph,solidNow:true}; HZ.phase.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,phase:1});
-    land(m,o,()=>{ const u=per(LV.t,ph,P); return u<on-1.05; }); fin(m,col,'phase',o);
+    land(m,o,()=>{ const u=per(LV.t,ph,P); return u<on-1.4; }); fin(m,col,'phase',o);
     B.last.phaseOk=()=>{ const u=per(LV.t,ph,P); return u<on-.7; }; return B; };
   // ---- a floor button on the current platform: step on it to switch `id` on (timed bridges appear / gates open)
   B.button=(a,id,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top; const g=new THREE.Group();

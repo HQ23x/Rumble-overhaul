@@ -17756,8 +17756,9 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const piv=new THREE.Group(); piv.position.set(p.x,top+6.2,p.z); const rod=new THREE.Mesh(new THREE.BoxGeometry(.12,5,.12),LV.mat(0x5a4a3a,{vertexColors:false})); rod.position.y=-2.5; piv.add(rod);
     const bl=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,1.6,14),LV.mat(o.color||0x7a5a3a,{vertexColors:false})); bl.rotation.z=Math.PI/2; bl.position.y=-5.3; if(ax==='x'){ bl.rotation.z=0; bl.rotation.x=Math.PI/2; } piv.add(bl); reg(piv);
     const h={p,top,ph,piv,ax}; HZ.blades.push(h); B.piece({t:'blade',x:p.x,z:p.z,top});
-    B.hzw({x:B.pt(a-2.2,B.c.lat).x,z:B.pt(a-2.2,B.c.lat).z,y:top,r:.5,c:()=>{ const f=(LV.t+ph)*2*Math.PI/2.6, sn=Math.sin(f), cs=Math.cos(f); return Math.abs(sn)>.45&&Math.abs(sn)<.85&&sn*cs>0; }});
-    B.hzw({x:B.pt(a+2,B.c.lat).x,z:B.pt(a+2,B.c.lat).z,y:top,r:.6}); return B; };
+    const sg=Math.sign(B.pt(a+1,B.c.lat)[ax]-p[ax])||1; // travel direction along the swing axis: go just after the blade passes, following it
+    B.hzw({x:B.pt(a-4.8,B.c.lat).x,z:B.pt(a-4.8,B.c.lat).z,y:top,r:.5,c:()=>{ const f=(LV.t+ph)*2*Math.PI/3.2, sn=Math.sin(f), cs=Math.cos(f); return sg*sn>.05&&sg*sn<.45&&cs>0; }});
+    B.hzw({x:B.pt(a+4.8,B.c.lat).x,z:B.pt(a+4.8,B.c.lat).z,y:top,r:.6}); return B; };
   // ---- enemies ----
   const model=(name)=>{ try{ return window.RR51?RR51.make(name):null; }catch(_){ return null; } };
   // shield guard: shoves you along the travel axis; stomp to knock it out
@@ -17821,7 +17822,7 @@ LV.hzTick=function(dt){ LV.t+=dt; const t=LV.t, P=Player, p=P.pos;
   for(const c of HZ.crusher){ const u=per(t,c.ph,3.4); let y; if(u<.35) y=c.hy-(c.hy-c.top)*(u/.35)**2; else if(u<.9) y=c.top; else y=c.top+(c.hy-c.top)*Math.min(1,(u-.9)/2.0);
     if(u>=.35&&c.y>c.top+.2){ try{ Game.camShake(.12); Audio2.noise(.2,.3,200); }catch(_){} } c.y=y; c.g.position.y=y;
     if(!P.dead&&p.x>c.r.x0-.35&&p.x<c.r.x1+.35&&p.z>c.r.z0-.35&&p.z<c.r.z1+.35&&p.y+1.6>y&&p.y<y+2.2&&u<.9){ P.hurt({x:0,z:0}); const cx=(c.r.x0+c.r.x1)/2; p.x+=(p.x<cx?-1:1)*.1; } }
-  for(const b of HZ.blades){ const ang=Math.sin((t+b.ph)*2*Math.PI/2.6)*1.15; if(b.ax==='x') b.piv.rotation.z=ang; else b.piv.rotation.x=ang;
+  for(const b of HZ.blades){ const ang=Math.sin((t+b.ph)*2*Math.PI/3.2)*1.1; if(b.ax==='x') b.piv.rotation.z=ang; else b.piv.rotation.x=ang;
     const bx=b.p.x+(b.ax==='x'?Math.sin(ang)*5.3:0), bz=b.p.z+(b.ax==='z'?Math.sin(ang)*5.3:0), by=b.top+6.2-Math.cos(ang)*5.3;
     if(!P.dead&&Math.abs(p.x-bx)<(b.ax==='x'?.9:1.2)&&Math.abs(p.z-bz)<(b.ax==='z'?.9:1.2)&&Math.abs(p.y+.8-by)<1.1) P.hurt({x:b.ax==='x'?Math.sign(Math.cos(ang)):0,z:0}); }
   for(const g of HZ.guards){ if(g.dead){ g.g.visible=false; continue; } g.cool=Math.max(0,g.cool-dt); g.pos+=g.dir*g.spd*dt; if(g.pos>g.b){ g.pos=g.b; g.dir=-1; } if(g.pos<g.a){ g.pos=g.a; g.dir=1; }
@@ -17891,7 +17892,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
   B.phase=(len,o)=>{ o=o||{}; const m=mk(len,o), P=o.period||3.2, on=o.on||1.9, ph=o.phase||0;
     const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=slabVis(m.r,m.top,o.color||T().mech,o.glow||T().glow); child(col.mesh,g);
     const h={...col,g,P,on,ph,solidNow:true}; HZ.phase.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,phase:1});
-    land(m,o,()=>{ const u=per(LV.t,ph,P); return u<on-1.05; }); fin(m,col,'phase',o);
+    land(m,o,()=>{ const u=per(LV.t,ph,P); return u<on-1.4; }); fin(m,col,'phase',o);
     B.last.phaseOk=()=>{ const u=per(LV.t,ph,P); return u<on-.7; }; return B; };
   // ---- a floor button on the current platform: step on it to switch `id` on (timed bridges appear / gates open)
   B.button=(a,id,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top; const g=new THREE.Group();
@@ -18161,7 +18162,10 @@ function fallTick(){ const P=Player, p=P.pos; if(P.grounded&&P.standingOn) LV.la
   if(!LV.dying&&!P.dead&&!P.grounded&&(p.y<LV.lastY-7.8||p.y<LV.bounds.y0-10)){ LV.dying=true; Game.fallDeath(); } }
 
 // ---------------- hooks into the game ----------------
-const _bl=buildLevel; buildLevel=function(idx){ LV.on=isLV(idx); const r=_bl.apply(this,arguments); try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} if(!LV.on) return r;
+const _bl=buildLevel; buildLevel=function(idx){ LV.on=isLV(idx);
+  // the old RR45 corridor plan (darts, pistons, clouds, beats, lava, dark, padSink, arena lock-ins…) must not touch LVX levels
+  const PL=(window.RR44&&RR44.x45&&RR44.x45.PLAN)||null, pk=LV.on&&L0(idx)?keyOf2(L0(idx)):null, saved=PL&&pk?PL[pk]:undefined; if(PL&&pk) PL[pk]={};
+  let r; try{ r=_bl.apply(this,arguments); } finally { if(PL&&pk){ if(saved===undefined) delete PL[pk]; else PL[pk]=saved; } } try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} if(!LV.on) return r;
   try{ const keep=LV.keep; if(World.goal&&World.goal.mesh){ keep.add(World.goal.mesh); World.goal.mesh.position.set(LV.goal.x,LV.goal.top,LV.goal.z); World.goal.z=LV.goal.z; }
     (World.crates||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); (World.collectibles||[]).forEach(c=>c.mesh&&keep.add(c.mesh));
     World.root.children.slice().forEach(ch=>{ if(!keep.has(ch)&&!(ch.isInstancedMesh&&ch.userData.rr44&&!ch.userData.rr45)) World.root.remove(ch); });
@@ -18744,7 +18748,7 @@ LVX.level('4-3',{name:'4-3 Core Ascent',sub:'Climb the heart of the mountain',th
     B.plat(10,{gap:2.4,dy:.2,kind:'pad',w:8}); B.walker(-8,-2,{model:'slug',spd:1.4}); B.cp(-3);                              // CP1
     // ---- B: east, tier 1: blades and fire
     B.turn('E',{gap:2.4,dy:.4,size:8});
-    B.plat(16,{kind:'ledge',w:5}); B.blade(-12,{phase:0}); B.fire(-7,{phase:.6}); B.blade(-3,{phase:1.3}); B.apples(4);
+    B.plat(24,{kind:'ledge',w:5}); B.blade(-19,{phase:0}); B.fire(-11.5,{phase:.6}); B.blade(-5,{phase:1.3}); B.apples(4);
     B.lift(3,{gap:2.4,rise:3.6,spd:1.2,phase:1});
     B.plat(6,{gap:2.4,dy:.2,kind:'ledge',w:5}).apples(2);
     B.plat(9,{gap:2.6,dy:.6,kind:'pad',w:7}).crate('mystery',-4,{off:-2}); B.cp(-3);                                        // CP2
@@ -18752,7 +18756,7 @@ LVX.level('4-3',{name:'4-3 Core Ascent',sub:'Climb the heart of the mountain',th
     B.turn('N',{gap:2.4,dy:.6,size:7});
     B.lift(3,{gap:2.4,rise:3.4,spd:1.3});
     B.turn('W',{gap:2.2,dy:.2,size:7});
-    B.plat(14,{gap:0,kind:'ledge',w:5}); B.fire(-11,{phase:0}); B.fire(-7,{phase:1.4}); B.blade(-3,{phase:.4}); B.apples(3);
+    B.plat(18,{gap:0,kind:'ledge',w:5}); B.fire(-15,{phase:0}); B.fire(-11.5,{phase:1.4}); B.blade(-4.8,{phase:.4}); B.apples(3);
     B.crumble(3,{gap:2.4,w:4});
     B.crumble(3,{gap:2.4,dy:.6,w:4});
     B.plat(9,{gap:2.4,dy:.6,kind:'pad',w:7}); B.walker(-7,-2,{model:'slug',spd:1.6}); B.cp(-3);                              // CP3
@@ -18762,7 +18766,7 @@ LVX.level('4-3',{name:'4-3 Core Ascent',sub:'Climb the heart of the mountain',th
     B.turn('N',{gap:2.4,dy:.6,size:7});
     B.lift(3,{gap:2.4,rise:3.4,spd:1.3,phase:.5});
     B.turn('E',{gap:2.2,dy:.2,size:7});
-    B.plat(10,{kind:'ledge',w:5}); B.blade(-6,{phase:0}); B.apples(2);
+    B.plat(11,{kind:'ledge',w:5}); B.blade(-5.5,{phase:0}); B.apples(2);
     B.lift(3,{gap:2.4,rise:3.6,spd:1.2});
     B.plat(10,{gap:2.4,dy:.2,kind:'ledge',w:5}); B.fire(-6,{phase:.2}); B.fire(-2.5,{phase:1.6}); B.apples(2);
     B.plat(5,{gap:2.6,dy:.4,kind:'ledge',w:4}); B.bat(1.4,2.4,{model:'bat'});
@@ -19191,7 +19195,7 @@ LVX.level('8-3',{name:'8-3 Neon Clockworks',sub:'Keep time with the city',theme:
     B.plat(12,{kind:'brick',w:7}).apples(4);
     B.phase(3,{gap:2.4,period:3,on:2,w:3,glow:NE});
     B.phase(3,{gap:2.4,period:3,on:2,phase:-1,w:3,glow:NE});
-    B.plat(12,{gap:2.4,dy:.4,kind:'brick',w:5}); B.blade(-8,{phase:0,color:0xb8946a}); B.blade(-3,{phase:1.3,color:0xb8946a}); B.apples(3);
+    B.plat(20,{gap:2.4,dy:.4,kind:'brick',w:5}); B.blade(-15,{phase:0,color:0xb8946a}); B.blade(-5,{phase:1.3,color:0xb8946a}); B.apples(3);
     B.plat(9,{gap:2.6,dy:.4,kind:'brick',w:7}); B.walker(-7,-2,{model:'drone',spd:2.2}); B.cp(-3);                            // CP1
     B.turn('N',{gap:2.2,size:7});
     B.plat(6,{kind:'brick',w:5}); B.button(-2,'a',{dur:7,color:NE});
@@ -19208,7 +19212,7 @@ LVX.level('8-3',{name:'8-3 Neon Clockworks',sub:'Keep time with the city',theme:
     B.turn('N',{gap:2.2,size:7});
     B.phase(3,{gap:2.4,period:2.8,on:1.9,w:3,glow:NE});
     B.phase(3,{gap:2.4,period:2.8,on:1.9,phase:-.95,w:3,off:-1,glow:NE});
-    B.plat(12,{gap:2.4,dy:.4,kind:'brick',w:5}); B.blade(-8,{phase:.5,color:0xb8946a}); B.spikes(-3,2,{phase:1}); B.apples(3);
+    B.plat(14,{gap:2.4,dy:.4,kind:'brick',w:5}); B.blade(-9,{phase:.5,color:0xb8946a}); B.spikes(-2.5,2,{phase:1}); B.apples(3);
     B.plat(9,{gap:2.6,dy:.4,kind:'brick',w:8}).apples(2); B.cp(-3);                                                          // CP4
     B.turn('W',{gap:2.2,size:7});
     B.plat(5,{kind:'brick',w:5}); B.button(-2,'b',{dur:6,color:NE});

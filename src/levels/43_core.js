@@ -12,7 +12,7 @@ LVX.level('4-3',{name:'4-3 Core Ascent',sub:'Climb the heart of the mountain',th
     B.plat(10,{gap:2.4,dy:.2,kind:'pad',w:8}); B.walker(-8,-2,{model:'slug',spd:1.4}); B.cp(-3);                              // CP1
     // ---- B: east, tier 1: blades and fire
     B.turn('E',{gap:2.4,dy:.4,size:8});
-    B.plat(16,{kind:'ledge',w:5}); B.blade(-12,{phase:0}); B.fire(-7,{phase:.6}); B.blade(-3,{phase:1.3}); B.apples(4);
+    B.plat(24,{kind:'ledge',w:5}); B.blade(-19,{phase:0}); B.fire(-11.5,{phase:.6}); B.blade(-5,{phase:1.3}); B.apples(4);
     B.lift(3,{gap:2.4,rise:3.6,spd:1.2,phase:1});
     B.plat(6,{gap:2.4,dy:.2,kind:'ledge',w:5}).apples(2);
     B.plat(9,{gap:2.6,dy:.6,kind:'pad',w:7}).crate('mystery',-4,{off:-2}); B.cp(-3);                                        // CP2
@@ -20,7 +20,7 @@ LVX.level('4-3',{name:'4-3 Core Ascent',sub:'Climb the heart of the mountain',th
     B.turn('N',{gap:2.4,dy:.6,size:7});
     B.lift(3,{gap:2.4,rise:3.4,spd:1.3});
     B.turn('W',{gap:2.2,dy:.2,size:7});
-    B.plat(14,{gap:0,kind:'ledge',w:5}); B.fire(-11,{phase:0}); B.fire(-7,{phase:1.4}); B.blade(-3,{phase:.4}); B.apples(3);
+    B.plat(18,{gap:0,kind:'ledge',w:5}); B.fire(-15,{phase:0}); B.fire(-11.5,{phase:1.4}); B.blade(-4.8,{phase:.4}); B.apples(3);
     B.crumble(3,{gap:2.4,w:4});
     B.crumble(3,{gap:2.4,dy:.6,w:4});
     B.plat(9,{gap:2.4,dy:.6,kind:'pad',w:7}); B.walker(-7,-2,{model:'slug',spd:1.6}); B.cp(-3);                              // CP3
@@ -30,7 +30,7 @@ LVX.level('4-3',{name:'4-3 Core Ascent',sub:'Climb the heart of the mountain',th
     B.turn('N',{gap:2.4,dy:.6,size:7});
     B.lift(3,{gap:2.4,rise:3.4,spd:1.3,phase:.5});
     B.turn('E',{gap:2.2,dy:.2,size:7});
-    B.plat(10,{kind:'ledge',w:5}); B.blade(-6,{phase:0}); B.apples(2);
+    B.plat(11,{kind:'ledge',w:5}); B.blade(-5.5,{phase:0}); B.apples(2);
     B.lift(3,{gap:2.4,rise:3.6,spd:1.2});
     B.plat(10,{gap:2.4,dy:.2,kind:'ledge',w:5}); B.fire(-6,{phase:.2}); B.fire(-2.5,{phase:1.6}); B.apples(2);
     B.plat(5,{gap:2.6,dy:.4,kind:'ledge',w:4}); B.bat(1.4,2.4,{model:'bat'});

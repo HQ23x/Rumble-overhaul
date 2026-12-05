@@ -97,8 +97,9 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const piv=new THREE.Group(); piv.position.set(p.x,top+6.2,p.z); const rod=new THREE.Mesh(new THREE.BoxGeometry(.12,5,.12),LV.mat(0x5a4a3a,{vertexColors:false})); rod.position.y=-2.5; piv.add(rod);
     const bl=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,1.6,14),LV.mat(o.color||0x7a5a3a,{vertexColors:false})); bl.rotation.z=Math.PI/2; bl.position.y=-5.3; if(ax==='x'){ bl.rotation.z=0; bl.rotation.x=Math.PI/2; } piv.add(bl); reg(piv);
     const h={p,top,ph,piv,ax}; HZ.blades.push(h); B.piece({t:'blade',x:p.x,z:p.z,top});
-    B.hzw({x:B.pt(a-2.2,B.c.lat).x,z:B.pt(a-2.2,B.c.lat).z,y:top,r:.5,c:()=>{ const f=(LV.t+ph)*2*Math.PI/2.6, sn=Math.sin(f), cs=Math.cos(f); return Math.abs(sn)>.45&&Math.abs(sn)<.85&&sn*cs>0; }});
-    B.hzw({x:B.pt(a+2,B.c.lat).x,z:B.pt(a+2,B.c.lat).z,y:top,r:.6}); return B; };
+    const sg=Math.sign(B.pt(a+1,B.c.lat)[ax]-p[ax])||1; // travel direction along the swing axis: go just after the blade passes, following it
+    B.hzw({x:B.pt(a-4.8,B.c.lat).x,z:B.pt(a-4.8,B.c.lat).z,y:top,r:.5,c:()=>{ const f=(LV.t+ph)*2*Math.PI/3.2, sn=Math.sin(f), cs=Math.cos(f); return sg*sn>.05&&sg*sn<.45&&cs>0; }});
+    B.hzw({x:B.pt(a+4.8,B.c.lat).x,z:B.pt(a+4.8,B.c.lat).z,y:top,r:.6}); return B; };
   // ---- enemies ----
   const model=(name)=>{ try{ return window.RR51?RR51.make(name):null; }catch(_){ return null; } };
   // shield guard: shoves you along the travel axis; stomp to knock it out
@@ -162,7 +163,7 @@ LV.hzTick=function(dt){ LV.t+=dt; const t=LV.t, P=Player, p=P.pos;
   for(const c of HZ.crusher){ const u=per(t,c.ph,3.4); let y; if(u<.35) y=c.hy-(c.hy-c.top)*(u/.35)**2; else if(u<.9) y=c.top; else y=c.top+(c.hy-c.top)*Math.min(1,(u-.9)/2.0);
     if(u>=.35&&c.y>c.top+.2){ try{ Game.camShake(.12); Audio2.noise(.2,.3,200); }catch(_){} } c.y=y; c.g.position.y=y;
     if(!P.dead&&p.x>c.r.x0-.35&&p.x<c.r.x1+.35&&p.z>c.r.z0-.35&&p.z<c.r.z1+.35&&p.y+1.6>y&&p.y<y+2.2&&u<.9){ P.hurt({x:0,z:0}); const cx=(c.r.x0+c.r.x1)/2; p.x+=(p.x<cx?-1:1)*.1; } }
-  for(const b of HZ.blades){ const ang=Math.sin((t+b.ph)*2*Math.PI/2.6)*1.15; if(b.ax==='x') b.piv.rotation.z=ang; else b.piv.rotation.x=ang;
+  for(const b of HZ.blades){ const ang=Math.sin((t+b.ph)*2*Math.PI/3.2)*1.1; if(b.ax==='x') b.piv.rotation.z=ang; else b.piv.rotation.x=ang;
     const bx=b.p.x+(b.ax==='x'?Math.sin(ang)*5.3:0), bz=b.p.z+(b.ax==='z'?Math.sin(ang)*5.3:0), by=b.top+6.2-Math.cos(ang)*5.3;
     if(!P.dead&&Math.abs(p.x-bx)<(b.ax==='x'?.9:1.2)&&Math.abs(p.z-bz)<(b.ax==='z'?.9:1.2)&&Math.abs(p.y+.8-by)<1.1) P.hurt({x:b.ax==='x'?Math.sign(Math.cos(ang)):0,z:0}); }
   for(const g of HZ.guards){ if(g.dead){ g.g.visible=false; continue; } g.cool=Math.max(0,g.cool-dt); g.pos+=g.dir*g.spd*dt; if(g.pos>g.b){ g.pos=g.b; g.dir=-1; } if(g.pos<g.a){ g.pos=g.a; g.dir=1; }

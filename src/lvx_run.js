@@ -50,7 +50,10 @@ function fallTick(){ const P=Player, p=P.pos; if(P.grounded&&P.standingOn) LV.la
   if(!LV.dying&&!P.dead&&!P.grounded&&(p.y<LV.lastY-7.8||p.y<LV.bounds.y0-10)){ LV.dying=true; Game.fallDeath(); } }
 
 // ---------------- hooks into the game ----------------
-const _bl=buildLevel; buildLevel=function(idx){ LV.on=isLV(idx); const r=_bl.apply(this,arguments); try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} if(!LV.on) return r;
+const _bl=buildLevel; buildLevel=function(idx){ LV.on=isLV(idx);
+  // the old RR45 corridor plan (darts, pistons, clouds, beats, lava, dark, padSink, arena lock-ins…) must not touch LVX levels
+  const PL=(window.RR44&&RR44.x45&&RR44.x45.PLAN)||null, pk=LV.on&&L0(idx)?keyOf2(L0(idx)):null, saved=PL&&pk?PL[pk]:undefined; if(PL&&pk) PL[pk]={};
+  let r; try{ r=_bl.apply(this,arguments); } finally { if(PL&&pk){ if(saved===undefined) delete PL[pk]; else PL[pk]=saved; } } try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} if(!LV.on) return r;
   try{ const keep=LV.keep; if(World.goal&&World.goal.mesh){ keep.add(World.goal.mesh); World.goal.mesh.position.set(LV.goal.x,LV.goal.top,LV.goal.z); World.goal.z=LV.goal.z; }
     (World.crates||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); (World.collectibles||[]).forEach(c=>c.mesh&&keep.add(c.mesh));
     World.root.children.slice().forEach(ch=>{ if(!keep.has(ch)&&!(ch.isInstancedMesh&&ch.userData.rr44&&!ch.userData.rr45)) World.root.remove(ch); });

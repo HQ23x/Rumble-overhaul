@@ -16,6 +16,8 @@ LV.build=function(L){ const key=keyOf2(L), def=LV.defs[key]; LV.on=true; LV.key=
   Game.hintQueue=[];
   LV.keep=new Set(World.root.children.filter(c=>!before.has(c)));
   LV.bounds=LV.walk.reduce((b,w)=>({x0:Math.min(b.x0,w.x0),x1:Math.max(b.x1,w.x1),z0:Math.min(b.z0,w.z0),z1:Math.max(b.z1,w.z1),y0:Math.min(b.y0,w.top),y1:Math.max(b.y1,w.yTop)}),{x0:1e9,x1:-1e9,z0:1e9,z1:-1e9,y0:1e9,y1:-1e9});
+  LV.overlaps=[]; for(let i=0;i<LV.walk.length;i++) for(let j=i+2;j<LV.walk.length;j++){ const a=LV.walk[i], b=LV.walk[j]; if(a.x0<b.x1-.05&&b.x0<a.x1-.05&&a.z0<b.z1-.05&&b.z0<a.z1-.05&&Math.abs(a.top-b.top)<4.6) LV.overlaps.push([i,j,+a.top.toFixed(1),+b.top.toFixed(1)]); }
+  if(LV.overlaps.length) console.warn('[LVX] overlapping walkways',key,JSON.stringify(LV.overlaps.slice(0,8)));
   if(def.dress) try{ def.dress(B,LV.L); }catch(e){ console.warn('[LVX] dress',e); }
   ART.want=key; LV.ART.cur=null;
   LV.artLoad=LV.artLoad||null; };
@@ -77,7 +79,8 @@ const _rs=Game.respawn.bind(Game); Game.respawn=function(){ const r=_rs.apply(th
 LV.artLoadFn=function(key,cb){ if(ART.cache[key]!==undefined){ cb(ART.cache[key]); return; } if(!THREE.GLTFLoader){ cb(null); return; }
   new THREE.GLTFLoader().load('assets/levels/lv_'+key+'.glb',g=>{ g.scene.traverse(o=>{ if(o.isMesh){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; if(m.map) m.map.anisotropy=4; }); } }); ART.cache[key]=g.scene; cb(g.scene); },undefined,()=>{ ART.cache[key]=null; cb(null); }); };
 LV.artApply=function(sc){ if(!sc||!LV.on) return; ART.cur=sc; LV.fallback.forEach(m=>m.visible=false);
-  const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
+  const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit','LV_Glow'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
+  g.traverse(o=>{ if(o.isMesh&&/LV_Glow/.test(o.name+(o.parent?o.parent.name:''))){ const m=new THREE.MeshBasicMaterial({vertexColors:true}); m.userData.rr44=true; o.material=m; o.castShadow=false; } });
   g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back/.test(o.name+(o.parent&&o.parent.name)); } });
   LV.reg(g); LV.artOn=true; LV.kitSwaps.forEach(f=>{ try{ f(); }catch(e){ console.warn('[LVX] kit',e); } }); };
 LV.manifest=()=>{ const r=v=>typeof v==='number'?Math.round(v*100)/100:v; const cl=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,r(v)]));
@@ -97,11 +100,14 @@ LV.bot=(function(){ const held=new Set(); const kd=c=>{ if(held.has(c)) return; 
     if(Game.hp<S.hp){ S.hits++; S.log.push('HIT@wp'+S.i); } S.hp=Game.hp;
     const P=Player.pos, w=LV.route[S.i]; if(!w){ rel(); return; }
     const wx=val(w.x), wz=val(w.z), top=val(w.y), ex=wx-P.x, ez=wz-P.z, d=Math.hypot(ex,ez);
-    if((Player.grounded&&Math.abs(P.y-top)<.6&&d<(w.r||(w.j?1.1:1.5)))||(w.spring&&d<1.2&&Player.vel.y>8)){ if(w.cp) S.cp=w.cp; S.i++; S.stuck=0; return; }
-    if(w.c&&Player.grounded&&!w.c()){ ['KeyA','KeyD','KeyW','KeyS'].forEach(ku); return; }
+    if((!w.launch&&Player.grounded&&Math.abs(P.y-top)<.6&&d<(w.r||(w.j?1.1:1.5)))||(w.spring&&d<1.2&&Player.vel.y>8)){ if(w.cp) S.cp=w.cp; if(w.hold){ S.hold=w.hold; S.holdT=T; } S.i++; S.stuck=0; return; }
+    if(S.hold){ if(S.hold()||(Player.grounded&&T-S.holdT>.8)){ S.hold=null; } else { ['KeyA','KeyD','KeyW','KeyS'].forEach(ku); return; } }
+    if(w.c&&Player.grounded&&!w.c()){ ['KeyA','KeyD','KeyW','KeyS'].forEach(ku);
+      const near=[...LV.HZ.walkers,...LV.HZ.guards].some(g=>{ if(g.dead) return false; const gx=g.ax==='x'?g.pos:g.other, gz=g.ax==='z'?g.pos:g.other; return Math.hypot(gx-P.x,gz-P.z)<2.3&&Math.abs(g.top-P.y)<.6; });
+      if(near&&S.jt<=0){ kd('Space'); S.jt=.3; } if(S.jt>0){ S.jt-=1/60; if(S.jt<=0) ku('Space'); } return; }
     const sup=(x,z,y)=>World.solids.some(o=>Math.abs(o.c.y+o.h.y-y)<.4&&Math.abs(x-o.c.x)<o.h.x&&Math.abs(z-o.c.z)<o.h.z);
     const edge=Player.grounded&&d>.8&&!sup(P.x+ex/d*.75,P.z+ez/d*.75,P.y);
-    const foe=[...LV.HZ.walkers,...LV.HZ.guards].find(g=>{ if(g.dead) return false; const gx=g.ax==='x'?g.pos:g.other, gz=g.ax==='z'?g.pos:g.other; const dd=Math.hypot(gx-P.x,gz-P.z); return dd<2.8&&Math.abs(g.top-P.y)<.6&&(ex*(gx-P.x)+ez*(gz-P.z))>0; })||(LV.threats?LV.threats():[]).find(g=>{ const dd=Math.hypot(g.x-P.x,g.z-P.z); return dd<2.6&&dd>.4&&Math.abs(g.top-P.y)<.6; });
+    const foe=[...LV.HZ.walkers,...LV.HZ.guards].find(g=>{ if(g.dead) return false; const gx=g.ax==='x'?g.pos:g.other, gz=g.ax==='z'?g.pos:g.other; const dd=Math.hypot(gx-P.x,gz-P.z); return dd<2.8&&Math.abs(g.top-P.y)<.6&&(ex*(gx-P.x)+ez*(gz-P.z))>0; })||(LV.threats?LV.threats():[]).find(g=>{ const dd=Math.hypot(g.x-P.x,g.z-P.z); return dd<4.6&&dd>.3&&Math.abs(g.top-P.y)<.6&&((g.x-P.x)*(ex)+(g.z-P.z)*(ez))>=0; });
     if((foe||(w.j&&(P.y<top-.3||edge)&&(d<3.6||edge)))&&Player.grounded&&S.jt<=0){ kd('Space'); S.jt=.3; S.dj=w.dj?1:0; }
     if(S.jt>0){ S.jt-=1/60; if(S.jt<=0) ku('Space'); }
     if(S.dj===1&&!Player.grounded&&S.jt<=0&&Player.vel.y<3){ kd('Space'); S.jt=.25; S.dj=2; }
@@ -111,5 +117,26 @@ LV.bot=(function(){ const held=new Set(); const kd=c=>{ if(held.has(c)) return; 
     ['KeyA','KeyD','KeyW','KeyS'].forEach(c=>{ if(want.has(c)) kd(c); else ku(c); });
     if(S.lp&&Math.hypot(P.x-S.lp.x,P.z-S.lp.z)<.002&&Player.grounded&&d>1.2&&!w.c&&!w.spring){ if(++S.stuck>90&&S.jt<=0){ kd('Space'); S.jt=.3; S.stuck=0; S.log.push('unstick@'+S.i); } } else S.stuck=0;
     S.lp={x:P.x,z:P.z}; }
-  return { S, run(max){ rel(); Object.assign(S,{on:true,i:0,log:[],deaths:0,hits:0,cp:0,dead:false,done:false,hp:Game.hp,lives:Game.lives,t0:performance.now(),jt:0,dj:0,stuck:0,max:max||300}); requestAnimationFrame(step); }, stop(){ S.on=false; rel(); } }; })();
+  return { S, run(max){ rel(); Object.assign(S,{hold:null,on:true,i:0,log:[],deaths:0,hits:0,cp:0,dead:false,done:false,hp:Game.hp,lives:Game.lives,t0:performance.now(),jt:0,dj:0,stuck:0,max:max||300}); requestAnimationFrame(step); }, stop(){ S.on=false; rel(); } }; })();
+})();
+// dev helpers: LVX.test(levelIdxOrKey) starts the level and runs the bot; LVX.stat() reports
+(function(){ const LV=window.LVX;
+  LV.idx=k=>typeof k==='number'?k:LEVELS.findIndex(l=>l.name.startsWith(k));
+  LV.test=async(k,max)=>{ Game.start(LV.idx(k)); await new Promise(r=>setTimeout(r,3500)); LV.bot.run(max||300); return {route:LV.route.length,cps:LV.cps.length,ov:LV.overlaps}; };
+  LV.stat=()=>{ const S=LV.bot.S; return JSON.stringify({i:S.i,n:LV.route.length,on:S.on,done:S.done,t:S.time&&+S.time.toFixed(1),d:S.deaths,h:S.hits,log:S.log.slice(-10),pos:Player.pos.toArray().map(v=>+v.toFixed(1)),st:Game.state}); };
+  LV.wait=s=>new Promise(r=>setTimeout(r,s*1000));
+})();
+(function(){ const LV=window.LVX;
+  LV.suite=async(keys,max)=>{ LV.results=LV.results||{}; for(const k of keys){ LV.results[k]='running'; const info=await LV.test(k,max||240); const t0=performance.now();
+      while(LV.bot.S.on&&performance.now()-t0<(max||240)*1000+5000) await LV.wait(1);
+      const S=LV.bot.S; LV.results[k]={done:S.done,t:S.time&&+S.time.toFixed(1),d:S.deaths,h:S.hits,stuckAt:S.done?null:S.i,n:LV.route.length,ov:info.ov.length,log:S.log.slice(-6),pos:Player.pos.toArray().map(v=>+v.toFixed(1))}; }
+    return 'suite done'; };
+  LV.res=()=>JSON.stringify(LV.results);
+})();
+(function(){ const LV=window.LVX;
+  // start the bot from checkpoint k (1-based) of the current level
+  LV.from=(k,max)=>{ const c=LV.cps[k-1]; if(!c) return 'no cp'; LV.cps.forEach((q,i)=>{ if(i<k){ q.hit=true; } }); LV.cpCur=c; Game.respawn();
+    LV.bot.run(max||200); const S=LV.bot.S; let idx=0; LV.route.forEach((w,i)=>{ if(w.cp&&w.cp<=k) idx=i+1; }); S.i=idx; S.cp=k; return 'from cp'+k+' wp'+idx; };
+  // watch: sample the bot state every .25 s for s seconds (returns the last n samples)
+  LV.watch=async(s,n)=>{ const out=[]; const t0=performance.now(); while(performance.now()-t0<s*1000&&LV.bot.S.on){ await LV.wait(.25); const P=Player; out.push(LV.bot.S.i+':'+P.pos.toArray().map(v=>v.toFixed(1)).join(',')+(P.grounded?' g':' a')+' hp'+Game.hp); } return out.slice(-(n||20)).join('\n'); };
 })();

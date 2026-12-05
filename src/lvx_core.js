@@ -78,7 +78,11 @@ function Builder(L){
   B.wp=(a,l,y,o)=>{ const p=B.pt(a,l); LV.route.push(Object.assign({x:p.x,z:p.z,y},o||{})); return LV.route[LV.route.length-1]; };
   B.piece=(p)=>{ p.theme=L.theme; p.seg=B.seg; p.dir=B.c.dir; LV.pieces.push(p); return p; };
   B.walk=(r,top,yTop)=>LV.walk.push({x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,yTop:yTop||top});
-  B.jumpOpts=(gap,dy)=>({j:(gap>.25||dy>.3)?1:0, dj:(dy>3.0||gap>7.2||(gap>5.2&&dy>1.2))?1:0});
+  B.jumpOpts=(gap,dy)=>B.c._launch?(B.c._launch=false,{j:0,dj:0}):({j:(gap>.25||dy>.3)?1:0, dj:(dy>3.0||gap>7.2||(gap>5.2&&dy>1.2))?1:0});
+  // hazard waypoints go before the platform's exit waypoint; launchers (springs, vents) replace it
+  B.hzw=(w)=>{ const e=B.last&&B.last.endWp; const i=e?LV.route.lastIndexOf(e):-1; if(i>=0) LV.route.splice(i,0,w); else LV.route.push(w); return w; };
+  B.launchw=(w)=>{ const e=B.last&&B.last.endWp; const i=e?LV.route.lastIndexOf(e):-1; if(i>=0&&i===LV.route.length-1&&!e.cp) LV.route.pop(); if(B.last) B.last.endWp=null; if(w.spring) B.c._launch=true; LV.route.push(w); return w; };
+  B.wpAt=(a,l,y,o)=>{ const p=B.pt(a,l); return Object.assign({x:p.x,z:p.z,y},o||{}); };
   // ---- start
   B.start=(x,y,z,dir,o)=>{ Object.assign(B.c,{x,y,z,dir:dir||'N',w:(o&&o.w)||4}); return B; };
   B.dir=(d)=>{ B.c.dir=d; B.seg++; return B; };
@@ -91,10 +95,10 @@ function Builder(L){
     const p=B.piece({t:'plat',kind,x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,slick:!!o.slick,depth:o.depth});
     const T=THEMES[L.theme]||THEMES.jungle, fc=kind==='deck'||kind==='metal'?T.deck:T.rock, cap=kind==='deck'||kind==='metal'?T.deck:o.slick?0x9ad0e8:T.cap;
     const fb=reg(fbBox(r.x0,r.x1,top-(kind==='deck'?.5:Math.min(3,o.depth||2)),top,r.z0,r.z1,fc,cap,o.slick?{roughness:.25}:null)); LV.fallback.push(fb);
-    if(!o.noWp){ const jo=B.jumpOpts(gap,dy); const land=Math.min(gap+1.3,gap+len/2); B.wp(land,off,top,Object.assign(jo,(o.wait||B.c._nextWait)?{c:o.wait||B.c._nextWait}:{},o.wpo||{}));
-      if(len>3.4&&!o.short) B.wp(gap+len-1.2,off,top,o.wpEnd||{}); }
+    let endWp=null; if(!o.noWp){ const jo=B.jumpOpts(gap,dy); const land=Math.min(gap+1.3,gap+len/2); B.wp(land,off,top,Object.assign(jo,(o.wait||B.c._nextWait)?{c:o.wait||B.c._nextWait}:{},o.wpo||{}));
+      if(len>3.4&&!o.short) endWp=B.wp(gap+len-1.2,off,top,o.wpEnd||{}); }
     B.c._nextWait=null; if(o.apples!==false&&gap>1.2) B.arcApples(gap,dy,off);
-    B.adv(gap+len); B.c.y=top; B.c.lat=off; B.last={col,r,top,len,kind,p}; return B; };
+    B.adv(gap+len); B.c.y=top; B.c.lat=off; B.last={col,r,top,len,kind,p,endWp}; return B; };
   // ---- a turn pad: a square platform; the path leaves it in the new direction
   B.turn=(nd,o)=>{ o=o||{}; const s=o.size||B.c.w+2, gap=o.gap||0, dy=o.dy||0;
     // pad centred on the lane, extended s along the travel direction

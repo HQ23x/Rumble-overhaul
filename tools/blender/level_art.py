@@ -68,7 +68,8 @@ THEMES = {
   'citadel': dict(strata=[0x4a4048, 0x564a52, 0x3e363e, 0x5e5258, 0x463c44], cap='ash', grass=(0x5a4a4a, 0x6e5a5a), moss=(0x4a4040, 0x5e5050),
                   wood=[0x3a3a40, 0x46464c, 0x303036], floor='lava', water=0xff4a30, glow=0xff4060, back='spires', hill=(0x1e181e, 0x2e2428, 0x463a40), drop=12, style='brick'),
 }
-TH = THEMES.get(THEME, THEMES['jungle'])
+TH = dict(THEMES.get(THEME, THEMES['jungle']))
+TH.update({k: v for k, v in (D.get('dress') or {}).items() if k in ('floor', 'water', 'back', 'drop', 'cap')})
 STRATA = [hexc(h) for h in TH['strata']]
 FLOAT = TH.get('float', False)
 FY = BD['y0'] - TH['drop'] if not FLOAT else BD['y0'] - 40
@@ -136,7 +137,7 @@ def strata_col(x, y, z=0.):
     return c * (.93 + .14 * hsh(round(vo.x * 7), round(vo.y * 7)))
 
 # ---------------------------------------------------------------- pillar: a rounded-rect prism with a slab edge, tapering body, lumps
-ROCKS = MB(); KIT = MB(); BACK = MB()
+ROCKS = MB(); KIT = MB(); BACK = MB(); GLOW = MB()
 CAPS = {'grass': ((1, 0, 0), (0, 0, 0)), 'moss': ((0, 1, 0), (0, 0, 0)), 'snow': ((0, 0, 0), (0, 1, 0)), 'sand': ((0, 0, 0), (0, 0, 1)),
         'metal': ((0, 0, 0), (1, 0, 0)), 'tile': ((0, 0, 0), (1, 0, 0)), 'ash': ((0, 1, 0), (0, 0, 0)), 'none': ((0, 0, 0), (0, 0, 0))}
 
@@ -289,7 +290,7 @@ for a in PIECES:
     below = walk_below(a)
     bottom = None if FLOAT else FY - 1
     if below and not FLOAT: bottom = max(w['yTop'] for w in below) + 4.4      # never fill the head room of a walkway below
-    if below and bottom >= a['top'] - 1: bottom = None
+    if below and bottom is not None and bottom >= a['top'] - 1: bottom = None
     if kind == 'deck':
         deck(KIT, a, bottom); continue
     if kind == 'cloud' or (FLOAT and kind == 'cloud'):
@@ -302,7 +303,7 @@ for a in PIECES:
     if a.get('slick'): style = 'ice'; cap = 'none'
     pillar(ROCKS, a, style, cap, bottom)
     if (kind == 'crystal' or 'crystals' in TH) and rnd.random() < .7:
-        side = rnd.choice((a['x0'] + .6, a['x1'] - .6)); crystals(KIT, side, a['top'], a['z0'] + .7, rnd.randint(2, 4), rnd, .8)
+        side = rnd.choice((a['x0'] + .6, a['x1'] - .6)); crystals(GLOW, side, a['top'], a['z0'] + .7, rnd.randint(2, 4), rnd, .8)
 
 # ---------------------------------------------------------------- the backdrop: floor + valley / city / spires / islands
 WR = [(w['x0'], w['x1'], w['z0'], w['z1']) for w in WALK]
@@ -338,6 +339,7 @@ elif back == 'city' or back == 'spires':
             cx = X0 + gx * 9 + rr.uniform(-1.5, 1.5); cz = Z0 + gz * 9 + rr.uniform(-1.5, 1.5)
             d = dist_walk(cx, cz)
             if d < 26 or cz > BD['z1'] + 6: continue
+            if back == 'city' and rr.random() < .5: continue
             if back == 'city':
                 w = rr.uniform(4, 7.5); h = (BD['y1'] - FY) * rr.uniform(.3, 1.1) + sstep(26, 90, d) * 30
                 c = hill[rr.randint(0, 2)] * rr.uniform(.8, 1.05)
@@ -346,7 +348,7 @@ elif back == 'city' or back == 'spires':
                 for k in range(int(h / 3.2)):
                     if rr.random() < .45:
                         y = FY + 2 + k * 3.2; gc = hexc(TH.get('glow', 0xffd070)) * rr.uniform(.5, 1)
-                        cube(KIT, cx - w / 2 + .5, cx + w / 2 - .5, y, y + .7, cz + w / 2, cz + w / 2 + .05, gc, 0, (1, 0, 0))
+                        cube(GLOW, cx - w / 2 + .5, cx + w / 2 - .5, y, y + .7, cz + w / 2, cz + w / 2 + .05, gc, 0, (1, 0, 0))
             else:
                 if rr.random() < .55: continue
                 r = rr.uniform(2, 5); h = (BD['y1'] - FY) * rr.uniform(.4, 1.3) + sstep(26, 90, d) * 25
@@ -538,6 +540,8 @@ kit_ob = None
 if KIT.v:
     # crystals + windows glow; decks are lit: split by Cap2.R==1 and colour brightness is fine -> one 'Kit' object with AO
     kit_ob = to_object('LV_Kit', KIT, ['Kit']); fix_normals(kit_ob); obs.append(kit_ob)
+glow_ob = to_object('LV_Glow', GLOW, ['Glow']) if GLOW.v else None
+if glow_ob: fix_normals(glow_ob); obs.append(glow_ob)
 back_ob = to_object('LV_Back', BACK, ['Back']) if BACK.v else None
 if back_ob: fix_normals(back_ob); obs.append(back_ob)
 floor_ob = None

@@ -18,7 +18,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
   const land=(m,o,c)=>{ const jo=B.jumpOpts(m.gap,m.dy); let cc=c; if(B.c._nextWait){ const a=B.c._nextWait, b=c; cc=b?()=>a()&&b():a; } B.c._nextWait=null;
     return B.wp(Math.min(m.gap+1.3,m.gap+m.len/2),m.off,m.top,Object.assign(jo,cc?{c:cc}:{},o.wpo||{})); };
   const fin=(m,col,kind,o,noApples)=>{ B.walk(m.r,m.top); B.zone(m.r,m.top); if(!noApples&&m.gap>1.2&&o.apples!==false) B.arcApples(m.gap,m.dy,m.off);
-    if(m.len>3.4) B.wp(m.gap+m.len-1.2,m.off,m.top); B.adv(m.gap+m.len); B.c.y=m.top; B.c.lat=m.off; B.last={col,r:m.r,top:m.top,len:m.len,kind}; };
+    const endWp=m.len>3.4?B.wp(m.gap+m.len-1.2,m.off,m.top):null; B.adv(m.gap+m.len); B.c.y=m.top; B.c.lat=m.off; B.last={col,r:m.r,top:m.top,len:m.len,kind,endWp}; };
 
   // ---- phase platform: solid for `on` s of every `period` s (flickers its last .6 s), a ghost outline otherwise
   B.phase=(len,o)=>{ o=o||{}; const m=mk(len,o), P=o.period||3.2, on=o.on||1.9, ph=o.phase||0;
@@ -31,11 +31,11 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const base=new THREE.Mesh(new THREE.CylinderGeometry(.8,.9,.16,18),LV.mat(0x4a4a50,{vertexColors:false})); base.position.set(p.x,top+.08,p.z); g.add(base);
     const cap=new THREE.Mesh(new THREE.CylinderGeometry(.6,.6,.2,18),glowMat(o.color||0xff4a3a)); cap.position.set(p.x,top+.22,p.z); g.add(cap); reg(g);
     HZ.buttons.push({x:p.x,z:p.z,top,id,cap,col:o.color||0xff4a3a,dur:o.dur||0}); B.piece({t:'button',x:p.x,z:p.z,top});
-    B.wp(a,B.c.lat,top,{r:.6}); return B; };
+    B.hzw(B.wpAt(a,B.c.lat,top,{r:.6})); return B; };
   // ---- timed platform: solid only while switch `id` is on (dur s after the press; dur 0 = stays on for good)
   B.timed=(len,id,o)=>{ o=o||{}; const m=mk(len,o);
     const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=slabVis(m.r,m.top,o.color||T().mech,o.glow||0x7af0ff); child(col.mesh,g);
-    const h={...col,g,id,dur:o.dur||0}; HZ.timed.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,timed:1});
+    const h={...col,g,id,dur:o.dur||0,isOn:true}; HZ.timed.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,timed:1});
     land(m,o,()=>LV.swOn(id,1.2)); fin(m,col,'timed',o); return B; };
   LV.swOn=(id,need)=>{ const s=LV.sw[id]; if(s==null) return false; const b=HZ.buttons.find(b=>b.id===id); const dur=b?b.dur:0; return !dur||LV.t-s<dur-(need||0); };
   // ---- sinking pad (lily pad / sand / slush): sinks while you stand on it, gives way after `hold` s, floats back up
@@ -51,11 +51,11 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
   // ---- roller: a log / snowball / barrel that rolls back down the path every `period` s from b to a (jump it or spin-smash it)
   B.roller=(a,b,o)=>{ o=o||{}; const top=B.last.top, ax=LV.DIRS[B.c.dir].ax; const pa=B.pt(a,B.c.lat), pb=B.pt(b,B.c.lat), rad=o.r||.75;
     const look=o.look||'log'; let vis;
-    if(look==='snow'){ vis=new THREE.Mesh(new THREE.IcosahedronGeometry(rad,2),LV.mat(0xf4f8ff,{vertexColors:false,roughness:.8})); }
+    if(look==='snow'||look==='boulder'){ vis=new THREE.Mesh(new THREE.IcosahedronGeometry(rad,look==='snow'?2:1),LV.mat(look==='snow'?0xf4f8ff:0x9a8468,{vertexColors:false,roughness:.85,flatShading:look==='boulder'})); }
     else if(look==='barrel'){ vis=new THREE.Mesh(new THREE.CylinderGeometry(rad,rad,B.c.w*.7,16),LV.mat(0x8a5a32,{vertexColors:false})); if(ax==='z') vis.rotation.z=Math.PI/2; else vis.rotation.x=Math.PI/2; }
     else { vis=new THREE.Mesh(new THREE.CylinderGeometry(rad,rad,B.c.w*.8,14),LV.mat(0x6a4a2a,{vertexColors:false})); if(ax==='z') vis.rotation.z=Math.PI/2; else vis.rotation.x=Math.PI/2; }
     const g=new THREE.Group(); g.add(vis); reg(g);
-    const h={g,vis,ax,a:pa[ax],b:pb[ax],other:ax==='x'?pa.z:pa.x,top,rad,period:o.period||3.4,ph:o.phase||0,spd:o.spd||6,pos:pb[ax],dead:0,look};
+    const h={len:B.c.w*(look==='barrel'?.7:.8),g,vis,ax,a:pa[ax],b:pb[ax],other:ax==='x'?pa.z:pa.x,top,rad,period:o.period||3.4,ph:o.phase||0,spd:o.spd||6,pos:pb[ax],dead:0,look};
     HZ.rollers.push(h); B.piece({t:'enemy',kind:'roller',x:pb.x,z:pb.z,top}); return B; };
   // ---- updraft: a column of rising air that carries you up `h` metres (steer out at the top)
   B.updraft=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top, h=o.h||8;
@@ -63,14 +63,14 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const rings=[]; for(let i=0;i<5;i++){ const r=new THREE.Mesh(new THREE.TorusGeometry(1.1,.05,6,24),glowMat(o.color||0xffffff,{transparent:true,opacity:.5})); r.rotation.x=Math.PI/2; r.position.set(p.x,top+i*h/5,p.z); reg(r); rings.push(r); }
     const base=fbBox(p.x-1.1,p.x+1.1,top,top+.15,p.z-1.1,p.z+1.1,0x5a5a5a,0x7a7a7a); reg(base);
     HZ.updrafts.push({x:p.x,z:p.z,top,h,cyl,rings}); B.piece({t:'updraft',x:p.x,z:p.z,top,h});
-    B.wp(a,B.c.lat,top,{r:.7,spring:1}); return B; };
+    B.launchw(B.wpAt(a,B.c.lat,top,{r:.7,spring:1,hold:()=>Player.pos.y>top+h-1.4})); return B; };
   // ---- geyser / steam vent: blasts up every `period` s (on .9 s) and launches you `pow`
   B.geyser=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top, P=o.period||3, ph=o.phase||0, pow=o.pow||18;
     const vent=fbBox(p.x-.7,p.x+.7,top,top+.18,p.z-.7,p.z+.7,0x4a4440,0x3a3430); reg(vent);
     const jet=new THREE.Mesh(new THREE.CylinderGeometry(.55,.85,6,14,1,true),glowMat(o.color||0xf0f8ff,{transparent:true,opacity:.55,depthWrite:false,side:THREE.DoubleSide})); jet.position.set(p.x,top+3,p.z); reg(jet);
     const h={x:p.x,z:p.z,top,P,ph,pow,jet,on:false}; HZ.geysers.push(h); B.piece({t:'geyser',x:p.x,z:p.z,top});
-    B.wp(a-1.7,B.c.lat,top,{r:.6,c:()=>{ const u=per(LV.t,ph,P); return u>P-.75&&u<P-.25; }});
-    B.wp(a,B.c.lat,top,{r:.7,spring:1}); return B; };
+    B.launchw(B.wpAt(a-1.7,B.c.lat,top,{r:.6,c:()=>{ const u=per(LV.t,ph,P); return u>P-.75&&u<P-.25; }}));
+    B.wp(a,B.c.lat,top,{r:.7,spring:1,launch:1}); B.c._launch=true; return B; };
   // ---- orbiting platform: circles in the vertical plane along the path (a ferris / gear tooth); ride it from low-near to high-far
   B.orbit=(len,o)=>{ o=o||{}; const m=mk(len,o), R=o.r||2.6, spd=o.spd||.9, ph=o.phase||0, ax=LV.DIRS[B.c.dir].ax, s=LV.DIRS[B.c.dir].s;
     const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=slabVis(m.r,m.top,o.color||T().mech,o.glow||T().glow); child(col.mesh,g);
@@ -81,7 +81,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const along=()=>s*(h.mesh.position[ax]-ctr[ax]), hy=()=>h.mesh.position.y+TH/2;
     // board near the bottom (coming toward the far side), leave near the top-far quarter
     LV.route.push({x:ax==='x'?()=>h.mesh.position.x:B.pt(m.gap+m.len/2,m.off).x,z:ax==='z'?()=>h.mesh.position.z:B.pt(m.gap+m.len/2,m.off).z,y:hy,j:1,r:1.4,
-      c:()=>hy()<m.top+.9&&along()<-.2});
+      c:(pw=>pw?()=>pw()&&hy()<m.top+.9&&along()<-.2:()=>hy()<m.top+.9&&along()<-.2)((()=>{ const w=B.c._nextWait; B.c._nextWait=null; return w; })())});
     B.walk({x0:m.r.x0-(ax==='x'?R:0),x1:m.r.x1+(ax==='x'?R:0),z0:m.r.z0-(ax==='z'?R:0),z1:m.r.z1+(ax==='z'?R:0)},m.top,m.top+2*R);
     B.zone({x0:m.r.x0-R,x1:m.r.x1+R,z0:m.r.z0-(ax==='z'?R:0),z1:m.r.z1+(ax==='z'?R:0)},m.top);
     B.adv(m.gap+m.len); B.c.y=m.top+R; B.c.lat=m.off; B.last={col,r:m.r,top:m.top+R,len:m.len,kind:'orbit'};
@@ -92,8 +92,8 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const obj=new THREE.Mesh(new THREE.ConeGeometry(.55,1.8,7),LV.mat(col,{vertexColors:false,roughness:look==='icicle'?.2:.8,metalness:look==='rivet'?.6:0})); obj.rotation.x=Math.PI; reg(obj);
     const sh=new THREE.Mesh(new THREE.CircleGeometry(.9,20),glowMat(0x000000,{transparent:true,opacity:0,depthWrite:false})); sh.rotation.x=-Math.PI/2; sh.position.set(p.x,top+.03,p.z); reg(sh);
     const h={x:p.x,z:p.z,top,P,ph,obj,sh,hy:top+12}; HZ.droppers.push(h); B.piece({t:'dropper',x:p.x,z:p.z,top,look});
-    B.wp(a-1.8,B.c.lat,top,{r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>.55&&u<1.2; }});
-    B.wp(a+1.7,B.c.lat,top,{r:.6}); return B; };
+    B.hzw(B.wpAt(a-1.8,B.c.lat,top,{r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>.55&&u<1.2; }}));
+    B.hzw(B.wpAt(a+1.7,B.c.lat,top,{r:.6})); return B; };
   // ---- diver: a bird that hovers high and swoops at you when you pass under it; stomp it at the bottom of the dive
   B.diver=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top; const g=new THREE.Group(); const md=model(o.model||'owl'); if(md){ md.scale.multiplyScalar(1.3); g.add(md); } else g.add(fbBox(-.5,.5,-.3,.3,-.4,.4,0x7a5a3a,0x7a5a3a)); reg(g);
     const h={g,md,e:{moving:true,dead:false,state:'fly'},x:p.x,z:p.z,top,hy:top+4.6,y:top+4.6,st:0,t:0,tx:p.x,tz:p.z,dead:0}; HZ.divers.push(h); B.piece({t:'enemy',kind:'diver',x:p.x,z:p.z,top}); return B; };
@@ -117,8 +117,9 @@ const _tick=LV.hzTick; LV.hzTick=function(dt){ _tick(dt); const t=LV.t, P=Player
     if(u<life&&r.dead<=0){ pos=r.b+(r.a-r.b)*(u/life); }
     r.g.visible=pos!=null; if(pos==null){ r.pos=null; continue; } r.pos=pos;
     const x=r.ax==='x'?pos:r.other, z=r.ax==='z'?pos:r.other; r.g.position.set(x,r.top+r.rad,z); const roll=-(pos-r.b)/r.rad*Math.sign(r.a-r.b);
-    if(r.look==='snow') r.vis.rotation[r.ax==='x'?'z':'x']=roll*(r.ax==='x'?1:-1); else r.vis.rotation.y=roll;
-    if(!P.dead&&Math.abs(p.x-x)<r.rad+.35&&Math.abs(p.z-z)<(r.ax==='x'?1.6:r.rad+.35)*(r.ax==='z'?1:1)&&p.y<r.top+r.rad*2-.1&&p.y+1.6>r.top){
+    if(r.look==='snow'||r.look==='boulder') r.vis.rotation[r.ax==='x'?'z':'x']=roll*(r.ax==='x'?1:-1); else r.vis.rotation.y=roll;
+    const latH=(r.look==='snow'||r.look==='boulder')?r.rad+.35:(r.len||3.6)/2+.3, dAl=Math.abs(r.ax==='x'?p.x-x:p.z-z), dLat=Math.abs(r.ax==='x'?p.z-z:p.x-x);
+    if(!P.dead&&dAl<r.rad+.35&&dLat<latH&&p.y<r.top+r.rad*2-.1&&p.y+1.6>r.top){
       if(P.spinning){ r.dead=r.period; try{ Particles.spawn(x,r.top+r.rad,z,r.look==='snow'?0xffffff:0x8a6a3a,16,{spd:6}); }catch(_){} }
       else if(P.vel.y<0&&p.y>r.top+r.rad*1.6){ P.vel.y=10; P.grounded=false; }
       else P.hurt({x:r.ax==='x'?Math.sign(r.a-r.b):0,z:r.ax==='z'?Math.sign(r.a-r.b):0}); } }
@@ -164,4 +165,26 @@ LV.setDark=function(on){ if(LV.darkLight){ LV.darkLight.parent&&LV.darkLight.par
   if(LV.darkSaved){ LV.darkSaved.forEach(([l,i])=>l.intensity=i); LV.darkSaved=null; }
   if(!on) return; LV.darkSaved=[]; scene.traverse(o=>{ if(o.isLight&&!o.userData.lvxLamp){ LV.darkSaved.push([o,o.intensity]); o.intensity*=o.isAmbientLight||o.isHemisphereLight?.32:.22; } });
   const l=new THREE.PointLight(0xffe0a0,2.4,22,1.6); l.userData.lvxLamp=true; scene.add(l); LV.darkLight=l; };
+})();
+// ---------------- conveyor belts: B.belt(len,{spd, way:'with'|'against'|'left'|'right'}) = a platform that carries you ----------------
+(function(){ const LV=window.LVX; let TEX=null;
+  function beltTex(){ if(TEX) return TEX; const c=document.createElement('canvas'); c.width=64; c.height=128; const g=c.getContext('2d');
+    g.fillStyle='#24262a'; g.fillRect(0,0,64,128); g.fillStyle='#2e3136'; for(let y=0;y<128;y+=16) g.fillRect(0,y,64,7);
+    g.fillStyle='#ffb020'; g.beginPath(); g.moveTo(14,92); g.lineTo(32,64); g.lineTo(50,92); g.lineTo(42,92); g.lineTo(32,78); g.lineTo(22,92); g.closePath(); g.fill();
+    TEX=new THREE.CanvasTexture(c); TEX.wrapS=TEX.wrapT=THREE.RepeatWrapping; return TEX; }
+  LV.belts=[];
+  const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
+    B.belt=(len,o)=>{ o=o||{}; const spd=o.spd||4, way=o.way||'against', d=LV.DIRS[B.c.dir]; let axis=d.ax, sign;
+      if(way==='with') sign=d.s; else if(way==='against') sign=-d.s; else { const W={east:['x',1],west:['x',-1],south:['z',1],north:['z',-1]}[way]; axis=W[0]; sign=W[1]; }
+      B.plat(len,Object.assign({},o,{kind:o.kind||'metal',conv:[spd*sign,axis]}));
+      const r=B.last.r, top=B.last.top, t=beltTex().clone(); t.needsUpdate=true; const W=r.x1-r.x0, D=r.z1-r.z0;
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(W-.3,D-.3),new THREE.MeshStandardMaterial({map:t,roughness:.7,metalness:.2})); m.material.userData.rr44=true; m.userData.rr44Skinned=true;
+      m.rotation.x=-Math.PI/2; m.position.set((r.x0+r.x1)/2,top+.03,(r.z0+r.z1)/2);
+      // texture v runs along -z in plane space; rotate so the chevrons point along the push direction
+      if(axis==='x'){ m.rotation.z=sign>0?-Math.PI/2:Math.PI/2; t.repeat.set(Math.max(1,Math.round((D-.3)/1.2)),Math.max(1,Math.round((W-.3)/1.2))); }
+      else { m.rotation.z=sign>0?Math.PI:0; t.repeat.set(Math.max(1,Math.round((W-.3)/1.2)),Math.max(1,Math.round((D-.3)/1.2))); }
+      LV.reg(m); LV.belts.push({t,spd}); B.piece({t:'belt',x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top}); return B; };
+    return B; };
+  const _t=LV.hzTick; LV.hzTick=function(dt){ _t(dt); for(const b of LV.belts) b.t.offset.y-=dt*b.spd/1.2; };
+  const _c=LV.hzClear; LV.hzClear=function(){ _c(); LV.belts=[]; };
 })();

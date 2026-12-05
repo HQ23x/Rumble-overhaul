@@ -35,7 +35,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const pos=()=>h.mesh.position[ax]-home[ax];
     const nearOk=()=>s*(pos()-offNear)<.6*amp&&s*(pos()-offNear)>-.5*amp;
     const p0=B.pt(m.gap+m.len/2,m.off);
-    LV.route.push({x:ax==='x'?()=>h.mesh.position.x:p0.x,z:ax==='z'?()=>h.mesh.position.z:p0.z,y:m.top,j:1,c:nearOk,r:1.3});
+    const pw=B.c._nextWait; B.c._nextWait=null; LV.route.push({x:ax==='x'?()=>h.mesh.position.x:p0.x,z:ax==='z'?()=>h.mesh.position.z:p0.z,y:m.top,j:1,c:pw?()=>pw()&&nearOk():nearOk,r:1.3});
     // ride until it reaches the far end, then hop off
     const farOk=()=>s*(pos())>amp*.55;
     B.walk({x0:m.r.x0-(ax==='x'?amp:0),x1:m.r.x1+(ax==='x'?amp:0),z0:m.r.z0-(ax==='z'?amp:0),z1:m.r.z1+(ax==='z'?amp:0)},m.top);
@@ -46,7 +46,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=mechVis(m.r,m.top,o.glow); child(col.mesh,g); kitSwap(g,'K_Mech',m.r,m.top);
     const h={...col,base:col.mesh.position.y,y0:m.top,rise,spd,ph}; HZ.lifts.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,moving:1});
     const topNow=()=>h.mesh.position.y+TH/2; const p0=B.pt(m.gap+m.len/2,m.off);
-    LV.route.push({x:p0.x,z:p0.z,y:topNow,j:1,c:()=>topNow()<m.top+.5,r:1.2});
+    const pw=B.c._nextWait; B.c._nextWait=null; LV.route.push({x:p0.x,z:p0.z,y:topNow,j:1,c:pw?()=>pw()&&topNow()<m.top+.5:()=>topNow()<m.top+.5,r:1.2});
     B.walk(m.r,m.top,m.top+rise); B.zone(m.r,m.top); B.adv(m.gap+m.len); B.c.y=m.top+rise; B.c.lat=m.off;
     B.last={col,r:m.r,top:m.top+rise,len:m.len,kind:'lift'}; B.c._nextWait=()=>topNow()>m.top+rise-.5; return B; };
   // ---- a ledge that slides out of the back wall (or side) on a 4 s cycle: out 2.6 s (shakes the last .5), in 1.4 s
@@ -60,7 +60,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const base=new THREE.Mesh(new THREE.CylinderGeometry(.75,.85,.3,16),LV.mat(0x5a4a3a,{vertexColors:false})); base.position.set(p.x,top+.15,p.z); g.add(base);
     const cap=new THREE.Mesh(new THREE.CylinderGeometry(.7,.7,.18,16),glowMat(T().glow)); cap.position.set(p.x,top+.38,p.z); g.add(cap); reg(g);
     HZ.springs.push({x:p.x,z:p.z,top,cap,pow:o.pow||19,t:0}); B.piece({t:'spring',x:p.x,z:p.z,top});
-    B.wp(a,B.c.lat,top,{r:.5,spring:1}); return B; };
+    B.launchw(B.wpAt(a,B.c.lat,top,{r:.5,spring:1})); return B; };
   // ---- fire jet on the current platform (2.8 s cycle: on 1.1 s, warning .45 s)
   B.fire=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top, w=B.c.w; const ph=o.phase||0;
     const vent=fbBox(p.x-.6,p.x+.6,top,top+.12,p.z-.6,p.z+.6,0x3a3a3a,0x2a2a2a); reg(vent);
@@ -68,37 +68,37 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const lane=LV.DIRS[B.c.dir].ax==='x'?[B.c.z-w/2,B.c.z+w/2]:[B.c.x-w/2,B.c.x+w/2];
     const h={type:'fire',mesh:new THREE.Group(),w:1.2,dep:1.2,x:p.x,z:p.z,top,ph,fl,vent,ax:LV.DIRS[B.c.dir].ax,lane}; h.mesh.position.set(p.x,top,p.z); reg(h.mesh); HZ.fire.push(h); B.piece({t:'fire',x:p.x,z:p.z,top});
     const P=2.8; const before=B.pt(a-LV.DIRS[B.c.dir].s*0+(-1.6),B.c.lat);
-    LV.route.push({x:B.pt(a-1.7,B.c.lat).x,z:B.pt(a-1.7,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.1&&P-u>.8; }});
-    LV.route.push({x:B.pt(a+1.6,B.c.lat).x,z:B.pt(a+1.6,B.c.lat).z,y:top,r:.6}); return B; };
+    B.hzw({x:B.pt(a-1.7,B.c.lat).x,z:B.pt(a-1.7,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.1&&P-u>.8; }});
+    B.hzw({x:B.pt(a+1.6,B.c.lat).x,z:B.pt(a+1.6,B.c.lat).z,y:top,r:.6}); return B; };
   // ---- spikes that pop out of the floor (3 s cycle: up 1.2 s, warning .5 s): a strip len long across the lane
   B.spikes=(a,len,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, w=B.c.w; const r=B.rect(a-len/2,a+len/2,B.c.lat-w/2+.2,B.c.lat+w/2-.2);
     const g=new THREE.Group(); const plate=fbBox(r.x0,r.x1,top,top+.06,r.z0,r.z1,0x4a4a4a,0x5a5a5a); g.add(plate);
     const sp=new THREE.Group(); const cone=new THREE.ConeGeometry(.16,.9,6); const sm=LV.mat(0xd8d8d8,{vertexColors:false,metalness:.6,roughness:.35});
     for(let x=r.x0+.3;x<r.x1;x+=.6) for(let z=r.z0+.3;z<r.z1;z+=.6){ const c=new THREE.Mesh(cone,sm); c.position.set(x,top+.45,z); sp.add(c); } g.add(sp); reg(g);
     const h={r,top,ph,sp,up:false}; HZ.spikes.push(h); B.piece({t:'spikes',x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top});
-    const P=3; LV.route.push({x:B.pt(a-len/2-1.4,B.c.lat).x,z:B.pt(a-len/2-1.4,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.2&&P-u>.5+len/9; }});
-    LV.route.push({x:B.pt(a+len/2+1.2,B.c.lat).x,z:B.pt(a+len/2+1.2,B.c.lat).z,y:top,r:.6}); return B; };
+    const P=3; B.hzw({x:B.pt(a-len/2-1.4,B.c.lat).x,z:B.pt(a-len/2-1.4,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.2&&P-u>.5+len/9; }});
+    B.hzw({x:B.pt(a+len/2+1.2,B.c.lat).x,z:B.pt(a+len/2+1.2,B.c.lat).z,y:top,r:.6}); return B; };
   // ---- push zone (steam / wind / water) across the lane toward the open side, 3.2 s cycle: on 1.3 s, warning .7 s
   B.push=(a,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, w=B.c.w, ax=LV.DIRS[B.c.dir].ax; const p=B.pt(a,B.c.lat);
     const vis=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.4,4.4,14,1,true),new THREE.MeshBasicMaterial({color:o.color||0xe8f4ff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
     vis.material.userData.rr44=true; vis.position.set(p.x,top+2.2,p.z); reg(vis);
     const dirv=ax==='x'?{x:0,z:1}:{x:(o.toward||1),z:0};
     const h={x:p.x,z:p.z,top,ph,vis,ax,dirv,force:o.force||9.5}; HZ.push.push(h); B.piece({t:'push',x:p.x,z:p.z,top,kind:o.kind||'steam'});
-    const P=3.2; LV.route.push({x:B.pt(a-1.9,B.c.lat).x,z:B.pt(a-1.9,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.3&&P-u>1.0; }});
-    LV.route.push({x:B.pt(a+1.8,B.c.lat).x,z:B.pt(a+1.8,B.c.lat).z,y:top,r:.6}); return B; };
+    const P=3.2; B.hzw({x:B.pt(a-1.9,B.c.lat).x,z:B.pt(a-1.9,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.3&&P-u>1.0; }});
+    B.hzw({x:B.pt(a+1.8,B.c.lat).x,z:B.pt(a+1.8,B.c.lat).z,y:top,r:.6}); return B; };
   // ---- crusher: a stone block that slams down onto the path (3.4 s cycle: down at .0–.5, rises slowly)
   B.crusher=(a,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, w=B.c.w; const r=B.rect(a-1.1,a+1.1,B.c.lat-w/2+.1,B.c.lat+w/2-.1);
     const g=new THREE.Group(); const blk=fbBox(r.x0,r.x1,0,2.2,r.z0,r.z1,0x6a6a72,0x8a8a92); g.add(blk); g.position.y=top; reg(g);
     const h={r,top,ph,g,hy:top+3.6,y:top+3.6}; HZ.crusher.push(h); B.piece({t:'crusher',x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top});
-    const P=3.4; LV.route.push({x:B.pt(a-1.9,B.c.lat).x,z:B.pt(a-1.9,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>.9&&u<1.5; }});
-    LV.route.push({x:B.pt(a+1.9,B.c.lat).x,z:B.pt(a+1.9,B.c.lat).z,y:top,r:.6}); return B; };
+    const P=3.4; B.hzw({x:B.pt(a-1.9,B.c.lat).x,z:B.pt(a-1.9,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>.9&&u<1.5; }});
+    B.hzw({x:B.pt(a+1.9,B.c.lat).x,z:B.pt(a+1.9,B.c.lat).z,y:top,r:.6}); return B; };
   // ---- swinging blade / log on a pendulum across the path (period 2.6 s)
   B.blade=(a,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, p=B.pt(a,B.c.lat), ax=LV.DIRS[B.c.dir].ax;
     const piv=new THREE.Group(); piv.position.set(p.x,top+6.2,p.z); const rod=new THREE.Mesh(new THREE.BoxGeometry(.12,5,.12),LV.mat(0x5a4a3a,{vertexColors:false})); rod.position.y=-2.5; piv.add(rod);
     const bl=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,1.6,14),LV.mat(o.color||0x7a5a3a,{vertexColors:false})); bl.rotation.z=Math.PI/2; bl.position.y=-5.3; if(ax==='x'){ bl.rotation.z=0; bl.rotation.x=Math.PI/2; } piv.add(bl); reg(piv);
     const h={p,top,ph,piv,ax}; HZ.blades.push(h); B.piece({t:'blade',x:p.x,z:p.z,top});
-    LV.route.push({x:B.pt(a-2.2,B.c.lat).x,z:B.pt(a-2.2,B.c.lat).z,y:top,r:.5,c:()=>Math.abs(Math.sin((LV.t+ph)*2*Math.PI/2.6))>.92&&Math.cos((LV.t+ph)*2*Math.PI/2.6)*0===0});
-    LV.route.push({x:B.pt(a+2,B.c.lat).x,z:B.pt(a+2,B.c.lat).z,y:top,r:.6}); return B; };
+    B.hzw({x:B.pt(a-2.2,B.c.lat).x,z:B.pt(a-2.2,B.c.lat).z,y:top,r:.5,c:()=>{ const f=(LV.t+ph)*2*Math.PI/2.6, sn=Math.sin(f), cs=Math.cos(f); return Math.abs(sn)>.45&&Math.abs(sn)<.85&&sn*cs>0; }});
+    B.hzw({x:B.pt(a+2,B.c.lat).x,z:B.pt(a+2,B.c.lat).z,y:top,r:.6}); return B; };
   // ---- enemies ----
   const model=(name)=>{ try{ return window.RR51?RR51.make(name):null; }catch(_){ return null; } };
   // shield guard: shoves you along the travel axis; stomp to knock it out

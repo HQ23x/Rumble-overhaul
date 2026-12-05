@@ -17448,6 +17448,727 @@ const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,argume
 const _rs=Game.respawn; Game.respawn=function(){ const r=_rs.apply(this,arguments); if(GB.on){ try{ const c=GB.cpCur; if(c){ Player.pos.set(c.x,c.top+.05,c.z); Player.vel.set(0,0,0); } bridgeReset(); hazReset(); GB.dying=false; GB.lastY=-1e9; GB.zone=regionOf(Player.pos); cam.init=false; IN.th=null; IN.v=null; }catch(e){ console.warn('[GB13] respawn',e); } } return r; };
 })();
 </script>
+<!-- LVX BEGIN -->
+<script>
+/* ---- lvx_core.js ---- */
+/* =====================================================================
+   LVX — the overhaul level engine (one engine for every hand-built level).
+   A level is authored as a sequence of steps with a cursor (B.plat, B.crumble, B.turn, B.fire …). Every step
+   creates colliders, records an art manifest piece (for the Blender level art), a camera zone and a bot waypoint
+   (with a wait-condition for timed hazards), so every level can be played through automatically.
+   Camera: always looking north (-z): paths run east/west (side view) or north (behind view). The stick never remaps.
+   Coordinates: x east, y up, z south.  Dev: LVX.route (bot waypoints), LVX.manifest() (art export), LVX.bot.
+   ===================================================================== */
+(function(){
+const LV={ on:false, defs:{}, key:null, L:null, t:0, route:[], zones:[], pieces:[], walk:[], meshes:[], solids:new Set(), fallback:[], told:{}, lastY:0, dying:false };
+window.LVX=LV;
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+const hsh=(x,y,z)=>{ const h=Math.sin(x*127.1+y*311.7+(z||0)*74.7)*43758.5453; return h-Math.floor(h); };
+function vn(x,y,z){ const xi=Math.floor(x),yi=Math.floor(y),zi=Math.floor(z), s=t=>t*t*(3-2*t), u=s(x-xi),v=s(y-yi),w=s(z-zi), L=(a,b,t)=>a+(b-a)*t, c=(i,j,k)=>hsh(xi+i,yi+j,zi+k);
+  return L(L(L(c(0,0,0),c(1,0,0),u),L(c(0,1,0),c(1,1,0),u),v),L(L(c(0,0,1),c(1,0,1),u),L(c(0,1,1),c(1,1,1),u),v),w); }
+LV.vn=vn; LV.hsh=hsh;
+const TH=1.0;     // collider thickness of a platform
+
+// ---------------- themes (procedural fallback colours; the Blender art replaces these) ----------------
+const THEMES={
+  jungle:{rock:0x9a8a72,cap:0x5f9a2e,deck:0x8a5a32,mech:0xa39d8a,glow:0x5ae8ff,fog:0xbfe3d0},
+  temple:{rock:0xb59c78,cap:0x8aa04a,deck:0xa08a68,mech:0xc9b48a,glow:0xffc24a,fog:0xe8d7b0},
+  factory:{rock:0x5a6470,cap:0x7c8790,deck:0x4a5560,mech:0xd0a030,glow:0xff8a30,fog:0xa8a8b0},
+  sky:{rock:0xd8c8a8,cap:0x7cc04a,deck:0x9a6a3a,mech:0xe8e0d0,glow:0x8ad8ff,fog:0xd8ecff},
+  core:{rock:0x3a3440,cap:0x6a5a70,deck:0x50505a,mech:0x8a8090,glow:0xff5030,fog:0x402830},
+  crystal:{rock:0x4a4f7a,cap:0x7a86c8,deck:0x6ab8d8,mech:0x9aa8e8,glow:0xa0f0ff,fog:0x303860},
+  frost:{rock:0x8aa0b8,cap:0xf0f6ff,deck:0xbfe8ff,mech:0xc8d8e8,glow:0x9ae8ff,fog:0xdce8f4},
+  marsh:{rock:0x5a5a3e,cap:0x5e7a2a,deck:0x5a3e24,mech:0x7a7a5a,glow:0xc8ff60,fog:0x8a9a70},
+  clock:{rock:0x8a6a4a,cap:0xb07a40,deck:0xc8a050,mech:0xb8946a,glow:0xffd070,fog:0xc8a888},
+  citadel:{rock:0x4a4048,cap:0x6e5a5a,deck:0x3a3a40,mech:0x6a6070,glow:0xff4060,fog:0x302830},
+};
+LV.THEMES=THEMES;
+const MATS={};
+function mat(c,o){ const k=c+'|'+JSON.stringify(o||{}); if(MATS[k]) return MATS[k]; const m=new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.88,metalness:0,vertexColors:true},o||{})); m.userData.rr44=true; return MATS[k]=m; }
+const INV=new THREE.MeshBasicMaterial({visible:false});
+function reg(me){ me.userData.lvx=true; me.userData.rr44=true; me.userData.rr44Skinned=true; World.root.add(me); LV.meshes.push(me); return me; }
+function shadeBox(x0,x1,y0,y1,z0,z1,col,cap){ // chamfer-free box with a vertical gradient + cap colour on top (procedural fallback)
+  const g=new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0,1,1,1); g.translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);
+  const P=g.attributes.position, N=g.attributes.normal, n=P.count, a=new Float32Array(n*3), cc=new THREE.Color(col), ct=new THREE.Color(cap==null?col:cap);
+  for(let i=0;i<n;i++){ const up=N.getY(i)>.5, y=P.getY(i), k=up?1:(.55+.45*Math.max(0,Math.min(1,(y-y0)/Math.max(.5,y1-y0)))); const c=up?ct:cc; a[i*3]=c.r*k; a[i*3+1]=c.g*k; a[i*3+2]=c.b*k; }
+  g.setAttribute('color',new THREE.BufferAttribute(a,3)); return g; }
+function fbBox(x0,x1,y0,y1,z0,z1,col,cap,o){ const me=new THREE.Mesh(shadeBox(x0,x1,y0,y1,z0,z1,col,cap),mat(0xffffff,o)); me.castShadow=true; me.receiveShadow=true; return me; }
+
+// ---------------- colliders ----------------
+function collider(x0,x1,y0,y1,z0,z1,kind){ const me=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0),INV); me.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2); reg(me);
+  const s=World.addSolid(me,me.position,{x:(x1-x0)/2,y:(y1-y0)/2,z:(z1-z0)/2},kind||'plat',{}); s.gb=true; s.lvx=true; LV.solids.add(s); return {mesh:me,solid:s}; }
+function child(parent,vis){ vis.position.sub(parent.position); parent.add(vis); return vis; }
+function solidOut(s){ const i=World.solids.indexOf(s); if(i>=0) World.solids.splice(i,1); if(Player.standingOn===s){ Player.standingOn=null; Player.grounded=false; } }
+function solidIn(s){ if(World.solids.indexOf(s)<0) World.solids.push(s); }
+LV.collider=collider; LV.reg=reg; LV.child=child; LV.fbBox=fbBox; LV.mat=mat;
+
+// ---------------- per-level Blender art (assets/levels/lv_<key>.glb) ----------------
+const ART={cache:{},want:null};
+LV.ART=ART;
+function artLoad(key,cb){ if(ART.cache[key]!==undefined){ cb(ART.cache[key]); return; } if(!THREE.GLTFLoader){ cb(null); return; }
+  new THREE.GLTFLoader().load('assets/levels/lv_'+key+'.glb',g=>{ g.scene.traverse(o=>{ if(o.isMesh){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; m.metalness=Math.min(m.metalness||0,.3); if(m.map) m.map.anisotropy=4; }); } }); ART.cache[key]=g.scene; cb(g.scene); },undefined,()=>{ ART.cache[key]=null; cb(null); }); }
+function artMesh(name){ const sc=ART.cur; const o=sc&&sc.getObjectByName(name); if(!o) return null; const m=o.isMesh?o:o.children.find(c=>c.isMesh); if(!m) return null;
+  const c=new THREE.Mesh(m.geometry,m.material); c.castShadow=true; c.receiveShadow=true; c.userData.rr44=true; c.userData.rr44Skinned=true; return c; }
+function artApply(sc){ if(!sc||!LV.on) return; ART.cur=sc; LV.fallback.forEach(m=>m.visible=false);
+  const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
+  g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back/.test(o.name+(o.parent&&o.parent.name)); } });
+  reg(g); LV.artOn=true;
+  // swap the moving parts' fallback visuals for the kit pieces
+  LV.kitSwaps.forEach(f=>{ try{ f(); }catch(e){ console.warn('[LVX] kit',e); } }); }
+LV.artMesh=artMesh;
+
+// ---------------- the builder: a cursor that walks the level ----------------
+const DIRS={E:{ax:'x',s:1},W:{ax:'x',s:-1},N:{ax:'z',s:-1}};
+function Builder(L){
+  const B={L, c:{x:0,y:0,z:0,dir:'N',w:4,lat:0}, cur:null, seg:0, last:null, gaps:0};
+  const H=LV.HZ;
+  // world rect from along-range [a,b] (distances from the cursor) and lateral [l0,l1] (offsets from the lane centre)
+  B.rect=(a,b,l0,l1)=>{ const c=B.c, d=DIRS[c.dir]; if(d.ax==='x'){ const xa=c.x+d.s*a, xb=c.x+d.s*b; return {x0:Math.min(xa,xb),x1:Math.max(xa,xb),z0:c.z+l0,z1:c.z+l1}; }
+    const za=c.z+d.s*a, zb=c.z+d.s*b; return {x0:c.x+l0,x1:c.x+l1,z0:Math.min(za,zb),z1:Math.max(za,zb)}; };
+  B.pt=(a,l)=>{ const c=B.c, d=DIRS[c.dir]; return d.ax==='x'?{x:c.x+d.s*a,z:c.z+(l||0)}:{x:c.x+(l||0),z:c.z+d.s*a}; };
+  B.adv=(a)=>{ const p=B.pt(a,0); B.c.x=p.x; B.c.z=p.z; };
+  B.zone=(r,top,extra)=>{ LV.zones.push(Object.assign({x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,y:top,dir:B.c.dir,seg:B.seg,cam:B.camOverride||null},extra||{})); };
+  B.wp=(a,l,y,o)=>{ const p=B.pt(a,l); LV.route.push(Object.assign({x:p.x,z:p.z,y},o||{})); return LV.route[LV.route.length-1]; };
+  B.piece=(p)=>{ p.theme=L.theme; p.seg=B.seg; p.dir=B.c.dir; LV.pieces.push(p); return p; };
+  B.walk=(r,top,yTop)=>LV.walk.push({x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,yTop:yTop||top});
+  B.jumpOpts=(gap,dy)=>({j:(gap>.25||dy>.3)?1:0, dj:(dy>3.0||gap>7.2||(gap>5.2&&dy>1.2))?1:0});
+  // ---- start
+  B.start=(x,y,z,dir,o)=>{ Object.assign(B.c,{x,y,z,dir:dir||'N',w:(o&&o.w)||4}); return B; };
+  B.dir=(d)=>{ B.c.dir=d; B.seg++; return B; };
+  B.cam=(o)=>{ B.camOverride=o; return B; };
+  // ---- a static platform after a gap (kind: 'ground','pad','ledge','stone','deck','metal','ice','root','crystal','cloud','brick')
+  B.plat=(len,o)=>{ o=o||{}; const gap=o.gap||0, dy=o.dy||0, w=o.w||B.c.w, off=o.off||0, kind=o.kind||'ledge';
+    const top=B.c.y+dy, r=B.rect(gap,gap+len,off-w/2,off+w/2);
+    const col=collider(r.x0,r.x1,top-(o.th||TH),top,r.z0,r.z1); if(o.slick) col.solid.slick=true; if(o.conv){ col.solid.data.conv=o.conv[0]; col.solid.data.convAxis=o.conv[1]; }
+    B.walk(r,top); B.zone(r,top,o.zone);
+    const p=B.piece({t:'plat',kind,x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,slick:!!o.slick,depth:o.depth});
+    const T=THEMES[L.theme]||THEMES.jungle, fc=kind==='deck'||kind==='metal'?T.deck:T.rock, cap=kind==='deck'||kind==='metal'?T.deck:o.slick?0x9ad0e8:T.cap;
+    const fb=reg(fbBox(r.x0,r.x1,top-(kind==='deck'?.5:Math.min(3,o.depth||2)),top,r.z0,r.z1,fc,cap,o.slick?{roughness:.25}:null)); LV.fallback.push(fb);
+    if(!o.noWp){ const jo=B.jumpOpts(gap,dy); const land=Math.min(gap+1.3,gap+len/2); B.wp(land,off,top,Object.assign(jo,(o.wait||B.c._nextWait)?{c:o.wait||B.c._nextWait}:{},o.wpo||{}));
+      if(len>3.4&&!o.short) B.wp(gap+len-1.2,off,top,o.wpEnd||{}); }
+    B.c._nextWait=null; if(o.apples!==false&&gap>1.2) B.arcApples(gap,dy,off);
+    B.adv(gap+len); B.c.y=top; B.c.lat=off; B.last={col,r,top,len,kind,p}; return B; };
+  // ---- a turn pad: a square platform; the path leaves it in the new direction
+  B.turn=(nd,o)=>{ o=o||{}; const s=o.size||B.c.w+2, gap=o.gap||0, dy=o.dy||0;
+    // pad centred on the lane, extended s along the travel direction
+    B.plat(s,Object.assign({},o,{gap,dy,w:o.w||s,kind:o.kind||'pad',short:true}));
+    const ctr=B.pt(-s/2,0); B.c.x=ctr.x; B.c.z=ctr.z; B.dir(nd); B.adv(s/2); B.c.lat=0;
+    B.wp(-1.4,0,B.c.y); return B; };
+  // ---- arcs of pickups over a jump (they teach the jump)
+  B.arcApples=(gap,dy,off)=>{ const n=Math.max(1,Math.round(gap/2.2)); for(let i=1;i<=n;i++){ const t=i/(n+1), a=gap*t, h=B.c.y+dy*t+2.2*Math.sin(Math.PI*t)+.6; const p=B.pt(a,off||0); placeLumen({x:p.x,d:-p.z,y:h}); } };
+  B.apples=(n,o)=>{ o=o||{}; const r=B.last.r, top=B.last.top, len=B.last.len; for(let i=0;i<n;i++){ const a=-len+len*(i+.5)/n; const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:top+1.1+(o.h||0)}); } return B; };
+  B.crate=(type,a,o)=>{ o=o||{}; const p=B.pt(a==null?-B.last.len/2:a,(o.off!=null?o.off:B.c.lat)); elevCrate(type,p.x,-p.z,(o.y!=null?o.y:B.last.top)+(o.stack||0)*1.6); return B; };
+  B.relic=(a,o)=>{ o=o||{}; const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:(o.y!=null?o.y:B.last.top)+1.4,kind:'relic'}); return B; };
+  // ---- checkpoint on the current platform
+  B.cp=(a)=>{ const p=B.pt(a==null?-Math.min(2,B.last.len/2):a,B.c.lat); const c={x:p.x,z:p.z,top:B.last.top,crate:elevCrate('checkpoint',p.x,-p.z,B.last.top)}; LV.cps.push(c); LV.route[LV.route.length-1].cp=LV.cps.length; return B; };
+  B.goal=(a)=>{ const p=B.pt(a==null?-B.last.len/2:a,B.c.lat); LV.goal={x:p.x,z:p.z,top:B.last.top,r:B.last.r}; B.wp(a==null?-B.last.len/2:a,B.c.lat,B.last.top); return B; };
+  // ---- side branch: build an optional bit (secret alcove, upper route) with a copy of the cursor; it is not on the bot route
+  B.branch=(fn)=>{ const save=JSON.parse(JSON.stringify(B.c)), rl=LV.route.length, seg=B.seg, last=B.last; fn(B); LV.route.length=rl; Object.assign(B.c,save); B.seg=seg; B.last=last; return B; };
+  return B; }
+LV.Builder=Builder;
+LV.DIRS=DIRS; LV.TH=TH; LV.solidOut=solidOut; LV.solidIn=solidIn;
+})();
+
+/* ---- lvx_mech.js ---- */
+// ---------------- LVX mechanics: moving platforms, timed hazards, enemies ----------------
+(function(){
+const LV=window.LVX, TH=LV.TH, collider=LV.collider, reg=LV.reg, child=LV.child, fbBox=LV.fbBox, hsh=LV.hsh;
+const HZ={crumble:[],movers:[],lifts:[],retract:[],fire:[],spikes:[],push:[],crusher:[],guards:[],walkers:[],shooters:[],shots:[],bats:[],springs:[],bridges:[],blades:[]};
+LV.HZ=HZ; LV.hzClear=()=>{ for(const k in HZ) HZ[k]=[]; };
+const per=(t,ph,P)=>(((t+ph)%P)+P)%P;
+LV.per=per;
+const T=()=>LV.THEMES[LV.L.theme]||LV.THEMES.jungle;
+function glowMat(c){ const m=new THREE.MeshBasicMaterial({color:c}); m.userData.rr44=true; return m; }
+function mechVis(r,top,glow,kind){ const g=new THREE.Group(); const t=T();
+  const b=fbBox(r.x0,r.x1,top-1.1,top,r.z0,r.z1,t.mech,t.mech); g.add(b); g.userData.fb=b;
+  const st=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.3,r.x1-r.x0-.5),.12,Math.max(.3,r.z1-r.z0-.5)),glowMat(glow||t.glow)); st.position.set((r.x0+r.x1)/2,top-.55,(r.z0+r.z1)/2); st.scale.set(1.02,1,1.02); g.add(st);
+  return g; }
+// kit swap: replace a moving part's fallback with a Blender kit piece once the level art is loaded
+function kitSwap(holder,name,r,top){ LV.kitSwaps.push(()=>{ const m=LV.artMesh(name); if(!m) return; const fb=holder.userData.fb; if(fb) fb.visible=false;
+  const bw=name==='K_Board'?1:3, bd=name==='K_Board'?3.2:4; const W=r.x1-r.x0, D=r.z1-r.z0, rot=W<D&&name!=='K_Board';
+  m.position.set((r.x0+r.x1)/2,top,(r.z0+r.z1)/2); if(rot){ m.rotation.y=Math.PI/2; m.scale.set(D/bw,1,W/bd); } else m.scale.set(W/bw,1,D/bd);
+  holder.add(m); m.position.sub(holder.getWorldPosition(new THREE.Vector3())); m.position.add(holder.position).sub(holder.position); }); }
+// platform-like mechanics built on top of B.plat geometry rules
+const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
+  const mk=(len,o,kind)=>{ o=o||{}; const gap=o.gap||0, dy=o.dy||0, w=o.w||B.c.w, off=o.off||0, top=B.c.y+dy, r=B.rect(gap,gap+len,off-w/2,off+w/2); return {gap,dy,w,off,top,r,len}; };
+  const wpLand=(m,o,extra)=>{ const jo=B.jumpOpts(m.gap,m.dy); if(B.c._nextWait&&!(extra&&extra.c)){ extra=Object.assign({},extra,{c:B.c._nextWait}); } B.c._nextWait=null; return B.wp(Math.min(m.gap+1.3,m.gap+m.len/2),m.off,m.top,Object.assign(jo,extra||{},o.wpo||{})); };
+  const finish=(m,col,kind,o)=>{ B.walk(m.r,m.top); B.zone(m.r,m.top); if(m.gap>1.2&&o.apples!==false) B.arcApples(m.gap,m.dy,m.off); B.adv(m.gap+m.len); B.c.y=m.top; B.c.lat=m.off; B.last={col,r:m.r,top:m.top,len:m.len,kind}; };
+  // ---- crumbling planks: fall .5 s after landing, back after 3 s
+  B.crumble=(len,o)=>{ o=o||{}; const m=mk(len,o); const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1);
+    const g=new THREE.Group(); const fb=fbBox(m.r.x0,m.r.x1,m.top-.3,m.top,m.r.z0,m.r.z1,0xc8ab7a,0xd6bb88); g.add(fb); g.userData.fb=fb; child(col.mesh,g); kitSwap(g,'K_Plank',m.r,m.top);
+    B.piece({t:'crumble',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top});
+    HZ.crumble.push({...col,home:col.mesh.position.clone(),st:0,t:0,vy:0}); wpLand(m,o,{quick:1}); finish(m,col,'crumble',o); return B; };
+  // ---- moving platform along the travel axis (amp metres each way); the bot waits until it is at the near end
+  B.mover=(len,o)=>{ o=o||{}; const m=mk(len,o); const amp=o.amp||2, spd=o.spd||1.1, ph=o.phase||0, ax=o.axis||LV.DIRS[B.c.dir].ax, s=LV.DIRS[B.c.dir].s;
+    const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=mechVis(m.r,m.top,o.glow); child(col.mesh,g); kitSwap(g,'K_Mech',m.r,m.top);
+    const home=col.mesh.position.clone(); const h={...col,home,amp,spd,ph,ax};
+    HZ.movers.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,moving:1});
+    const offNear=-s*amp*.6; // the near end (toward the player)
+    const pos=()=>h.mesh.position[ax]-home[ax];
+    const nearOk=()=>s*(pos()-offNear)<.6*amp&&s*(pos()-offNear)>-.5*amp;
+    const p0=B.pt(m.gap+m.len/2,m.off);
+    LV.route.push({x:ax==='x'?()=>h.mesh.position.x:p0.x,z:ax==='z'?()=>h.mesh.position.z:p0.z,y:m.top,j:1,c:nearOk,r:1.3});
+    // ride until it reaches the far end, then hop off
+    const farOk=()=>s*(pos())>amp*.55;
+    B.walk({x0:m.r.x0-(ax==='x'?amp:0),x1:m.r.x1+(ax==='x'?amp:0),z0:m.r.z0-(ax==='z'?amp:0),z1:m.r.z1+(ax==='z'?amp:0)},m.top);
+    B.zone({x0:m.r.x0-amp,x1:m.r.x1+amp,z0:m.r.z0-(ax==='z'?amp:0),z1:m.r.z1+(ax==='z'?amp:0)},m.top);
+    B.adv(m.gap+m.len); B.c.y=m.top; B.c.lat=m.off; B.last={col,r:m.r,top:m.top,len:m.len,kind:'mover',far:farOk,amp}; B.c._nextWait=farOk; return B; };
+  // ---- lift: rides between top and top+rise; the bot boards at the bottom and leaves at the top
+  B.lift=(len,o)=>{ o=o||{}; const m=mk(len,o); const rise=o.rise||3.2, spd=o.spd||1.4, ph=o.phase||0;
+    const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=mechVis(m.r,m.top,o.glow); child(col.mesh,g); kitSwap(g,'K_Mech',m.r,m.top);
+    const h={...col,base:col.mesh.position.y,y0:m.top,rise,spd,ph}; HZ.lifts.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,moving:1});
+    const topNow=()=>h.mesh.position.y+TH/2; const p0=B.pt(m.gap+m.len/2,m.off);
+    LV.route.push({x:p0.x,z:p0.z,y:topNow,j:1,c:()=>topNow()<m.top+.5,r:1.2});
+    B.walk(m.r,m.top,m.top+rise); B.zone(m.r,m.top); B.adv(m.gap+m.len); B.c.y=m.top+rise; B.c.lat=m.off;
+    B.last={col,r:m.r,top:m.top+rise,len:m.len,kind:'lift'}; B.c._nextWait=()=>topNow()>m.top+rise-.5; return B; };
+  // ---- a ledge that slides out of the back wall (or side) on a 4 s cycle: out 2.6 s (shakes the last .5), in 1.4 s
+  B.retract=(len,o)=>{ o=o||{}; const m=mk(len,o); const ph=o.phase||0, ax=LV.DIRS[B.c.dir].ax==='x'?'z':'x', s=ax==='z'?-1:(o.from==='E'?1:-1);
+    const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=mechVis(m.r,m.top,o.glow||0xffc24a); child(col.mesh,g); kitSwap(g,'K_Mech',m.r,m.top);
+    const home=col.mesh.position.clone(), depth=(ax==='z'?m.r.z1-m.r.z0:m.r.x1-m.r.x0)+1.2; const h={...col,home,ph,ax,s,depth,off:0,out:true,u:0};
+    HZ.retract.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,slot:ax+s});
+    wpLand(m,o,{c:()=>h.out&&h.u<2.6-1.1}); finish(m,col,'retract',o); return B; };
+  // ---- bounce pad on the current platform: launches up to the next platform (dy up to ~7)
+  B.spring=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top; const g=new THREE.Group();
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(.75,.85,.3,16),LV.mat(0x5a4a3a,{vertexColors:false})); base.position.set(p.x,top+.15,p.z); g.add(base);
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(.7,.7,.18,16),glowMat(T().glow)); cap.position.set(p.x,top+.38,p.z); g.add(cap); reg(g);
+    HZ.springs.push({x:p.x,z:p.z,top,cap,pow:o.pow||19,t:0}); B.piece({t:'spring',x:p.x,z:p.z,top});
+    B.wp(a,B.c.lat,top,{r:.5,spring:1}); return B; };
+  // ---- fire jet on the current platform (2.8 s cycle: on 1.1 s, warning .45 s)
+  B.fire=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top, w=B.c.w; const ph=o.phase||0;
+    const vent=fbBox(p.x-.6,p.x+.6,top,top+.12,p.z-.6,p.z+.6,0x3a3a3a,0x2a2a2a); reg(vent);
+    const fl=new THREE.Mesh(new THREE.ConeGeometry(.55,3.4,10,1,true),new THREE.MeshBasicMaterial({color:0xff7a20,transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false})); fl.material.userData.rr44=true; fl.position.set(p.x,top+1.7,p.z); reg(fl);
+    const lane=LV.DIRS[B.c.dir].ax==='x'?[B.c.z-w/2,B.c.z+w/2]:[B.c.x-w/2,B.c.x+w/2];
+    const h={type:'fire',mesh:new THREE.Group(),w:1.2,dep:1.2,x:p.x,z:p.z,top,ph,fl,vent,ax:LV.DIRS[B.c.dir].ax,lane}; h.mesh.position.set(p.x,top,p.z); reg(h.mesh); HZ.fire.push(h); B.piece({t:'fire',x:p.x,z:p.z,top});
+    const P=2.8; const before=B.pt(a-LV.DIRS[B.c.dir].s*0+(-1.6),B.c.lat);
+    LV.route.push({x:B.pt(a-1.7,B.c.lat).x,z:B.pt(a-1.7,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.1&&P-u>.8; }});
+    LV.route.push({x:B.pt(a+1.6,B.c.lat).x,z:B.pt(a+1.6,B.c.lat).z,y:top,r:.6}); return B; };
+  // ---- spikes that pop out of the floor (3 s cycle: up 1.2 s, warning .5 s): a strip len long across the lane
+  B.spikes=(a,len,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, w=B.c.w; const r=B.rect(a-len/2,a+len/2,B.c.lat-w/2+.2,B.c.lat+w/2-.2);
+    const g=new THREE.Group(); const plate=fbBox(r.x0,r.x1,top,top+.06,r.z0,r.z1,0x4a4a4a,0x5a5a5a); g.add(plate);
+    const sp=new THREE.Group(); const cone=new THREE.ConeGeometry(.16,.9,6); const sm=LV.mat(0xd8d8d8,{vertexColors:false,metalness:.6,roughness:.35});
+    for(let x=r.x0+.3;x<r.x1;x+=.6) for(let z=r.z0+.3;z<r.z1;z+=.6){ const c=new THREE.Mesh(cone,sm); c.position.set(x,top+.45,z); sp.add(c); } g.add(sp); reg(g);
+    const h={r,top,ph,sp,up:false}; HZ.spikes.push(h); B.piece({t:'spikes',x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top});
+    const P=3; LV.route.push({x:B.pt(a-len/2-1.4,B.c.lat).x,z:B.pt(a-len/2-1.4,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.2&&P-u>.5+len/9; }});
+    LV.route.push({x:B.pt(a+len/2+1.2,B.c.lat).x,z:B.pt(a+len/2+1.2,B.c.lat).z,y:top,r:.6}); return B; };
+  // ---- push zone (steam / wind / water) across the lane toward the open side, 3.2 s cycle: on 1.3 s, warning .7 s
+  B.push=(a,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, w=B.c.w, ax=LV.DIRS[B.c.dir].ax; const p=B.pt(a,B.c.lat);
+    const vis=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.4,4.4,14,1,true),new THREE.MeshBasicMaterial({color:o.color||0xe8f4ff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
+    vis.material.userData.rr44=true; vis.position.set(p.x,top+2.2,p.z); reg(vis);
+    const dirv=ax==='x'?{x:0,z:1}:{x:(o.toward||1),z:0};
+    const h={x:p.x,z:p.z,top,ph,vis,ax,dirv,force:o.force||9.5}; HZ.push.push(h); B.piece({t:'push',x:p.x,z:p.z,top,kind:o.kind||'steam'});
+    const P=3.2; LV.route.push({x:B.pt(a-1.9,B.c.lat).x,z:B.pt(a-1.9,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.3&&P-u>1.0; }});
+    LV.route.push({x:B.pt(a+1.8,B.c.lat).x,z:B.pt(a+1.8,B.c.lat).z,y:top,r:.6}); return B; };
+  // ---- crusher: a stone block that slams down onto the path (3.4 s cycle: down at .0–.5, rises slowly)
+  B.crusher=(a,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, w=B.c.w; const r=B.rect(a-1.1,a+1.1,B.c.lat-w/2+.1,B.c.lat+w/2-.1);
+    const g=new THREE.Group(); const blk=fbBox(r.x0,r.x1,0,2.2,r.z0,r.z1,0x6a6a72,0x8a8a92); g.add(blk); g.position.y=top; reg(g);
+    const h={r,top,ph,g,hy:top+3.6,y:top+3.6}; HZ.crusher.push(h); B.piece({t:'crusher',x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top});
+    const P=3.4; LV.route.push({x:B.pt(a-1.9,B.c.lat).x,z:B.pt(a-1.9,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>.9&&u<1.5; }});
+    LV.route.push({x:B.pt(a+1.9,B.c.lat).x,z:B.pt(a+1.9,B.c.lat).z,y:top,r:.6}); return B; };
+  // ---- swinging blade / log on a pendulum across the path (period 2.6 s)
+  B.blade=(a,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, p=B.pt(a,B.c.lat), ax=LV.DIRS[B.c.dir].ax;
+    const piv=new THREE.Group(); piv.position.set(p.x,top+6.2,p.z); const rod=new THREE.Mesh(new THREE.BoxGeometry(.12,5,.12),LV.mat(0x5a4a3a,{vertexColors:false})); rod.position.y=-2.5; piv.add(rod);
+    const bl=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,1.6,14),LV.mat(o.color||0x7a5a3a,{vertexColors:false})); bl.rotation.z=Math.PI/2; bl.position.y=-5.3; if(ax==='x'){ bl.rotation.z=0; bl.rotation.x=Math.PI/2; } piv.add(bl); reg(piv);
+    const h={p,top,ph,piv,ax}; HZ.blades.push(h); B.piece({t:'blade',x:p.x,z:p.z,top});
+    LV.route.push({x:B.pt(a-2.2,B.c.lat).x,z:B.pt(a-2.2,B.c.lat).z,y:top,r:.5,c:()=>Math.abs(Math.sin((LV.t+ph)*2*Math.PI/2.6))>.92&&Math.cos((LV.t+ph)*2*Math.PI/2.6)*0===0});
+    LV.route.push({x:B.pt(a+2,B.c.lat).x,z:B.pt(a+2,B.c.lat).z,y:top,r:.6}); return B; };
+  // ---- enemies ----
+  const model=(name)=>{ try{ return window.RR51?RR51.make(name):null; }catch(_){ return null; } };
+  // shield guard: shoves you along the travel axis; stomp to knock it out
+  B.guard=(a,b,o)=>{ o=o||{}; const top=B.last.top, ax=LV.DIRS[B.c.dir].ax; const pa=B.pt(a,B.c.lat), pb=B.pt(b,B.c.lat);
+    const g=new THREE.Group(); const md=model(o.model||'sentinel'); if(md){ md.scale.multiplyScalar(1.6); g.add(md); } else g.add(fbBox(-.4,.4,0,1.7,-.4,.4,0xd04030,0xd04030)); reg(g);
+    const h={g,md,e:{moving:true,dead:false,state:'walk'},ax,a:Math.min(pa[ax],pb[ax]),b:Math.max(pa[ax],pb[ax]),other:ax==='x'?pa.z:pa.x,top,pos:(pa[ax]+pb[ax])/2,dir:1,spd:o.spd||1.6,cool:0,dead:false};
+    HZ.guards.push(h); B.piece({t:'enemy',kind:'guard',x:pa.x,z:pa.z,top}); return B; };
+  // walker: patrols, charges when you are close; stomp or spin to defeat (armored: spin only)
+  B.walker=(a,b,o)=>{ o=o||{}; const top=B.last.top, ax=LV.DIRS[B.c.dir].ax; const pa=B.pt(a,B.c.lat), pb=B.pt(b,B.c.lat);
+    const g=new THREE.Group(); const md=model(o.model||'boar'); if(md){ md.scale.multiplyScalar(o.scale||1.25); g.add(md); } else g.add(fbBox(-.5,.5,0,1,-.5,.5,0x8a5a3a,0x8a5a3a)); reg(g);
+    const h={g,md,e:{moving:true,dead:false,state:'walk'},ax,a:Math.min(pa[ax],pb[ax]),b:Math.max(pa[ax],pb[ax]),other:ax==='x'?pa.z:pa.x,top,pos:(pa[ax]+pb[ax])/2,dir:1,spd:o.spd||2.2,armored:!!o.armored,dead:false,hop:o.hop||0,vy:0,y:top};
+    HZ.walkers.push(h); B.piece({t:'enemy',kind:o.model||'boar',x:pa.x,z:pa.z,top}); return B; };
+  // shooter: a hovering turret that fires slow orbs back along the path every 2.6 s; jump them or stomp it
+  B.shooter=(a,o)=>{ o=o||{}; const top=B.last.top, p=B.pt(a,B.c.lat), ax=LV.DIRS[B.c.dir].ax, s=LV.DIRS[B.c.dir].s;
+    const g=new THREE.Group(); const md=model(o.model||'drone'); if(md){ md.scale.multiplyScalar(1.3); g.add(md); } else g.add(fbBox(-.5,.5,0,.8,-.5,.5,0x5a6a7a,0x5a6a7a)); g.position.set(p.x,top+(o.h||1.2),p.z); reg(g);
+    const h={g,md,e:{moving:false,dead:false,state:'idle'},x:p.x,z:p.z,y:top+(o.h||1.2),top,ax,s:-s,ph:o.phase||0,last:-9,dead:false,period:o.period||2.6};
+    HZ.shooters.push(h); B.piece({t:'enemy',kind:'shooter',x:p.x,z:p.z,top}); return B; };
+  // bat: swoops up and down (or along) over a gap
+  B.bat=(a,dy,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat); const g=new THREE.Group(); const md=model(o.model||'bat'); if(md){ md.scale.multiplyScalar(1.3); g.add(md); } else g.add(fbBox(-.5,.5,-.2,.2,-.3,.3,0x2a2f45,0x2a2f45)); reg(g);
+    const h={g,md,e:{moving:true,dead:false,state:'fly'},x:p.x,y:B.c.y+dy,z:p.z,amp:o.amp||1.8,spd:o.spd||2.1,ph:o.phase||0,axis:o.axis||'y',dead:0};
+    HZ.bats.push(h); B.piece({t:'enemy',kind:'bat',x:p.x,z:p.z,top:B.c.y}); if(o.wait) B.c._nextWait=()=>h.dead>0||(h.axis==='y'?h.cy>h.y+h.amp*.55:true); return B; };
+  // collapsing bridge: boards that fall behind you once you step on (speed m/s after a delay)
+  B.bridge=(len,o)=>{ o=o||{}; const m=mk(len,o), gaps=o.gaps||[], ax=LV.DIRS[B.c.dir].ax, s=LV.DIRS[B.c.dir].s; const boards=[];
+    for(let i=0;i<len;i++){ if(gaps.includes(i)) continue; const r=B.rect(m.gap+i+.04,m.gap+i+.96,m.off-1.6,m.off+1.6);
+      const col=collider(r.x0,r.x1,m.top-.3,m.top,r.z0,r.z1); const g=new THREE.Group(); const fb=fbBox(r.x0,r.x1,m.top-.22,m.top,r.z0,r.z1,0x8a5a32,0x9c6838); g.add(fb); g.userData.fb=fb; child(col.mesh,g); kitSwap(g,'K_Board',r,m.top);
+      boards.push({i,col,g,home:col.mesh.position.clone(),st:0,t:0,vy:0}); }
+    const startA=B.pt(m.gap,m.off)[ax]; const br={boards,ax,s,startA,front:null,armed:false,t:0,speed:o.speed||6.2,delay:o.delay||.7,top:m.top,r:m.r};
+    HZ.bridges.push(br); B.piece({t:'bridge',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,gaps});
+    B.walk(m.r,m.top); B.zone(m.r,m.top,{bridge:1});
+    // waypoints: jump each gap
+    let i=0; while(i<len){ if(gaps.includes(i)){ let j=i; while(gaps.includes(j)) j++; B.wp(m.gap+i-.6,m.off,m.top); B.wp(m.gap+j+.7,m.off,m.top,{j:1}); i=j; } else i++; }
+    B.wp(m.gap+len-1,m.off,m.top); B.adv(m.gap+len); B.c.y=m.top; B.c.lat=m.off; B.last={r:m.r,top:m.top,len,kind:'bridge'}; return B; };
+  return B; };
+
+// ---------------- tick ----------------
+function aabbHit(cx,cy0,cy1,cz,hw,hd){ const p=Player.pos; return Math.abs(p.x-cx)<hw+.4&&Math.abs(p.z-cz)<hd+.4&&p.y<cy1&&p.y+1.6>cy0; }
+function stompOrHurt(P,ex,ey,ez,top,onKill,armored){ const p=P.pos;
+  if(P.vel.y<0&&p.y>top-.2){ if(armored){ P.vel.y=9; P.grounded=false; return false; } onKill(); P.vel.y=11.5; P.grounded=false; try{ Audio2.bounce(); Particles.spawn(ex,ey,ez,0xffe080,14,{spd:5}); Game.camShake(.15); }catch(_){} return true; }
+  if(P.spinning){ onKill(); try{ Particles.spawn(ex,ey,ez,0xffe080,14,{spd:6}); Audio2.noise(.15,.3,600); }catch(_){} return true; }
+  P.hurt({x:Math.sign(p.x-ex)||1,z:Math.sign(p.z-ez)||0}); return false; }
+LV.hzTick=function(dt){ LV.t+=dt; const t=LV.t, P=Player, p=P.pos;
+  for(const c of HZ.crumble){ if(c.st===0&&P.grounded&&P.standingOn===c.solid){ c.st=1; c.t=0; }
+    if(c.st===1){ c.t+=dt; c.mesh.position.x=c.home.x+Math.sin(c.t*80)*.07; if(c.t>.5){ c.st=2; c.t=0; c.vy=0; LV.solidOut(c.solid); try{ Audio2.noise(.2,.2,500); }catch(_){} } }
+    if(c.st===2){ c.t+=dt; c.vy-=30*dt; c.mesh.position.y+=c.vy*dt; if(c.t>3){ c.st=0; c.mesh.position.copy(c.home); LV.solidIn(c.solid); } } }
+  for(const m of HZ.movers){ const n=m.home[m.ax]+Math.sin(t*m.spd+m.ph)*m.amp, d=n-m.mesh.position[m.ax]; m.mesh.position[m.ax]=n; m.solid.c[m.ax]=n; if(P.standingOn===m.solid) p[m.ax]+=d; }
+  for(const l of HZ.lifts){ const ny=l.base+l.rise*(.5-.5*Math.cos(t*l.spd+l.ph)), dy=ny-l.mesh.position.y; l.mesh.position.y=ny; l.solid.c.y=ny; if(P.standingOn===l.solid) p.y+=dy; }
+  for(const r of HZ.retract){ const u=per(t,r.ph,4), want=u<2.6?0:r.s*r.depth, sp=u<2.6?10:16, prev=r.off; r.off+=Math.max(-sp*dt,Math.min(sp*dt,want-r.off)); const d=r.off-prev;
+    r.mesh.position[r.ax]=r.home[r.ax]+r.off; r.solid.c[r.ax]=r.home[r.ax]+r.off; const o2=r.ax==='z'?'x':'z'; r.mesh.position[o2]=r.home[o2]+((u>2.1&&u<2.6)?Math.sin(t*70)*.06:0);
+    if(P.standingOn===r.solid&&d) p[r.ax]+=d; r.out=Math.abs(r.off)<.3; r.u=u; }
+  for(const s of HZ.springs){ s.t=Math.max(0,s.t-dt); s.cap.position.y=s.top+.38-(s.t>0?.15:0);
+    if(P.grounded&&Math.abs(p.x-s.x)<.85&&Math.abs(p.z-s.z)<.85&&Math.abs(p.y-s.top)<.3){ P.vel.y=s.pow; P.grounded=false; s.t=.25; try{ Audio2.bounce(); }catch(_){} } }
+  for(const f of HZ.fire){ const u=per(t,f.ph,2.8), on=u<1.1, warn=u>2.8-.45; f.on=on;
+    if(!f.art&&window.skinFire&&window.FIRE&&FIRE.ready){ try{ skinFire(f); f.art=!!f.rrFire; if(f.art){ f.vent.visible=false; f.fl.visible=false; } }catch(_){ f.art=false; } }
+    if(f.art){ f.flame.visible=on; f.mixer&&f.mixer.update(dt); f.pmixer&&f.pmixer.update(dt); if(f.p0==null) f.p0=f.pilot.scale.x; f.pilot.scale.setScalar(f.p0*(warn?2.2:1)); f.light.intensity=on?3.2:warn?1.2:.4; }
+    else { f.fl.visible=on||warn; f.fl.scale.y=on?1:.12; f.fl.position.y=f.top+(on?1.7:.2); }
+    if(on&&!P.dead&&aabbHit(f.x,f.top,f.top+3.4,f.z,.5,.5)){ P.hurt({x:f.ax==='x'?(Math.sign(p.x-f.x)||-1):0,z:f.ax==='z'?(Math.sign(p.z-f.z)||1):0}); } }
+  for(const s of HZ.spikes){ const u=per(t,s.ph,3), up=u<1.2, warn=u>2.5; s.sp.position.y=up?0:warn?-.55+Math.sin(t*50)*.04:-.85; s.sp.visible=up||warn;
+    if(up&&!P.dead&&p.x>s.r.x0-.3&&p.x<s.r.x1+.3&&p.z>s.r.z0-.3&&p.z<s.r.z1+.3&&p.y<s.top+.8&&p.y>s.top-.5){ P.hurt({x:0,z:0}); P.vel.y=8; P.grounded=false; } }
+  for(const h of HZ.push){ const u=per(t,h.ph,3.2), on=u<1.3, warn=u>2.5; h.vis.material.opacity=on?.42:warn?.12:0; h.vis.rotation.y+=dt*3;
+    if(on&&!P.dead&&Math.abs(p.x-h.x)<1.3&&Math.abs(p.z-h.z)<1.3&&p.y<h.top+4.4&&p.y>h.top-1){ if(h.dirv.z) P.vel.z=Math.max(P.vel.z,h.force); else P.vel.x=h.dirv.x*Math.max(Math.abs(P.vel.x),h.force); if(P.vel.y>2) P.vel.y=2; } }
+  for(const c of HZ.crusher){ const u=per(t,c.ph,3.4); let y; if(u<.35) y=c.hy-(c.hy-c.top)*(u/.35)**2; else if(u<.9) y=c.top; else y=c.top+(c.hy-c.top)*Math.min(1,(u-.9)/2.0);
+    if(u>=.35&&c.y>c.top+.2){ try{ Game.camShake(.12); Audio2.noise(.2,.3,200); }catch(_){} } c.y=y; c.g.position.y=y;
+    if(!P.dead&&p.x>c.r.x0-.35&&p.x<c.r.x1+.35&&p.z>c.r.z0-.35&&p.z<c.r.z1+.35&&p.y+1.6>y&&p.y<y+2.2&&u<.9){ P.hurt({x:0,z:0}); const cx=(c.r.x0+c.r.x1)/2; p.x+=(p.x<cx?-1:1)*.1; } }
+  for(const b of HZ.blades){ const ang=Math.sin((t+b.ph)*2*Math.PI/2.6)*1.15; if(b.ax==='x') b.piv.rotation.z=ang; else b.piv.rotation.x=ang;
+    const bx=b.p.x+(b.ax==='x'?Math.sin(ang)*5.3:0), bz=b.p.z+(b.ax==='z'?Math.sin(ang)*5.3:0), by=b.top+6.2-Math.cos(ang)*5.3;
+    if(!P.dead&&Math.abs(p.x-bx)<(b.ax==='x'?.9:1.2)&&Math.abs(p.z-bz)<(b.ax==='z'?.9:1.2)&&Math.abs(p.y+.8-by)<1.1) P.hurt({x:b.ax==='x'?Math.sign(Math.cos(ang)):0,z:0}); }
+  for(const g of HZ.guards){ if(g.dead){ g.g.visible=false; continue; } g.cool=Math.max(0,g.cool-dt); g.pos+=g.dir*g.spd*dt; if(g.pos>g.b){ g.pos=g.b; g.dir=-1; } if(g.pos<g.a){ g.pos=g.a; g.dir=1; }
+    const gx=g.ax==='x'?g.pos:g.other, gz=g.ax==='z'?g.pos:g.other; g.g.position.set(gx,g.top,gz); g.g.rotation.y=g.ax==='x'?(g.dir>0?Math.PI/2:-Math.PI/2):(g.dir>0?0:Math.PI); g.g.visible=true;
+    if(g.md&&g.md.userData.extra){ try{ g.md.userData.extra(g.e,dt,t); }catch(_){} }
+    if(P.dead) continue; const dx=p.x-gx, dz=p.z-gz;
+    if(Math.abs(dx)<1&&Math.abs(dz)<1&&p.y<g.top+2&&p.y+1.6>g.top){ if(P.vel.y<0&&p.y>g.top+1.25){ g.dead=true; P.vel.y=11.5; P.grounded=false; try{ Audio2.bounce(); Particles.spawn(gx,g.top+1.4,gz,0xffe080,14,{spd:5}); }catch(_){} }
+      else if(g.cool<=0){ g.cool=.45; const s=g.ax==='x'?(Math.sign(dx)||g.dir):(Math.sign(dz)||g.dir); if(g.ax==='x') P.vel.x=s*15; else P.vel.z=s*15; P.vel.y=Math.max(P.vel.y,5.5); P.grounded=false; try{ Audio2.noise(.12,.25,900); Game.camShake(.2); }catch(_){} } } }
+  for(const w of HZ.walkers){ if(w.dead){ w.g.visible=false; continue; } w.g.visible=true;
+    const wx0=w.ax==='x'?w.pos:w.other, wz0=w.ax==='z'?w.pos:w.other, pd=(w.ax==='x'?p.x:p.z)-w.pos, near=Math.abs(pd)<6&&Math.abs((w.ax==='x'?p.z:p.x)-w.other)<2.5&&Math.abs(p.y-w.top)<2;
+    const sp=near?w.spd*1.9:w.spd; if(near) w.dir=Math.sign(pd)||w.dir; w.pos+=w.dir*sp*dt; if(w.pos>w.b){ w.pos=w.b; w.dir=-1; } if(w.pos<w.a){ w.pos=w.a; w.dir=1; }
+    if(w.hop){ w.vy-=30*dt; w.y+=w.vy*dt; if(w.y<=w.top){ w.y=w.top; w.vy=w.hop; } } else w.y=w.top;
+    const wx=w.ax==='x'?w.pos:w.other, wz=w.ax==='z'?w.pos:w.other; w.g.position.set(wx,w.y,wz); w.g.rotation.y=w.ax==='x'?(w.dir>0?Math.PI/2:-Math.PI/2):(w.dir>0?0:Math.PI); w.e.state=near?'charge':'walk';
+    if(w.md&&w.md.userData.extra){ try{ w.md.userData.extra(w.e,dt,t); }catch(_){} }
+    if(!P.dead&&Math.abs(p.x-wx)<1.05&&Math.abs(p.z-wz)<1.05&&p.y<w.y+1.3&&p.y+1.6>w.y) stompOrHurt(P,wx,w.y+.8,wz,w.y+.7,()=>{ w.dead=true; },w.armored); }
+  for(const s of HZ.shooters){ if(s.dead){ s.g.visible=false; continue; } s.g.visible=true; s.g.position.y=s.y+Math.sin(t*2)*.2; if(s.md&&s.md.userData.extra){ try{ s.md.userData.extra(s.e,dt,t); }catch(_){} }
+    const dist=Math.hypot(p.x-s.x,p.z-s.z); s.g.rotation.y=Math.atan2(p.x-s.x,p.z-s.z);
+    if(dist<16&&t-s.last>s.period){ s.last=t; const o=new THREE.Mesh(new THREE.SphereGeometry(.32,10,8),new THREE.MeshBasicMaterial({color:0xff6a3a})); o.material.userData.rr44=true; o.position.set(s.x,s.top+.8,s.z); reg(o);
+      HZ.shots.push({m:o,vx:s.ax==='x'?s.s*5.5:0,vz:s.ax==='z'?s.s*5.5:0,life:5}); }
+    if(!P.dead&&Math.abs(p.x-s.x)<1.1&&Math.abs(p.z-s.z)<1.1&&Math.abs(p.y+.8-s.g.position.y)<1.2) stompOrHurt(P,s.x,s.g.position.y,s.z,s.g.position.y-.3,()=>{ s.dead=true; }); }
+  for(let i=HZ.shots.length-1;i>=0;i--){ const o=HZ.shots[i]; o.life-=dt; o.m.position.x+=o.vx*dt; o.m.position.z+=o.vz*dt;
+    const hit=!P.dead&&o.m.position.distanceTo(new THREE.Vector3(p.x,p.y+.8,p.z))<.9;
+    if(hit){ if(P.spinning){ o.life=0; } else { P.hurt({x:Math.sign(o.vx)||0,z:Math.sign(o.vz)||0}); o.life=0; } }
+    if(o.life<=0){ o.m.parent&&o.m.parent.remove(o.m); HZ.shots.splice(i,1); } }
+  for(const b of HZ.bats){ if(b.dead>0){ b.dead-=dt; b.g.visible=false; if(b.dead>0) continue; } b.g.visible=true;
+    const s=Math.sin(t*b.spd+b.ph), bx=b.axis==='x'?b.x+s*b.amp:b.x, by=b.axis==='y'?b.y+s*b.amp:b.y, bz=b.axis==='z'?b.z+s*b.amp:b.z; b.g.position.set(bx,by,bz); b.cy=by; b.cx=bx; b.cz=bz;
+    if(b.md&&b.md.userData.extra){ try{ b.md.userData.extra(b.e,dt,t); }catch(_){} }
+    if(!P.dead&&Math.abs(p.x-bx)<1&&Math.abs(p.z-bz)<1.2&&Math.abs(p.y+.8-by)<1.1) stompOrHurt(P,bx,by,bz,by-.1,()=>{ b.dead=3; }); }
+  for(const br of HZ.bridges){ const pa=br.ax==='x'?p.x:p.z, onB=p.y>br.top-.6&&p.x>br.r.x0-.5&&p.x<br.r.x1+.5&&p.z>br.r.z0-.5&&p.z<br.r.z1+.5;
+    if(!br.armed&&onB&&P.grounded){ br.armed=true; br.t=0; br.front=br.startA-br.s*.5; try{ Game.camShake(.25); }catch(_){} }
+    if(br.armed){ br.t+=dt; if(br.t>br.delay) br.front+=br.s*br.speed*dt;
+      for(const b of br.boards){ const ba=b.home[br.ax]; const ahead=br.s*(br.front-ba);
+        if(b.st===0&&ahead>-1.4){ b.st=1; b.t=0; }
+        if(b.st===1){ b.t+=dt; b.col.mesh.position.y=b.home.y+Math.sin(b.t*60)*.03; if(ahead>.5){ b.st=2; b.vy=0; LV.solidOut(b.col.solid); } }
+        if(b.st===2){ b.vy-=30*dt; b.col.mesh.position.y+=b.vy*dt; b.col.mesh.rotation.z+=dt*2*(b.i%2?1:-1); if(b.col.mesh.position.y<b.home.y-14){ b.st=3; b.col.mesh.visible=false; } } } } }
+};
+LV.hzReset=function(){ HZ.crumble.forEach(c=>{ c.st=0; c.t=0; c.vy=0; c.mesh.position.copy(c.home); LV.solidIn(c.solid); });
+  HZ.guards.forEach(g=>{ g.dead=false; g.pos=(g.a+g.b)/2; g.dir=1; g.cool=0; }); HZ.walkers.forEach(w=>{ w.dead=false; w.pos=(w.a+w.b)/2; }); HZ.shooters.forEach(s=>s.dead=false); HZ.bats.forEach(b=>b.dead=0);
+  HZ.shots.forEach(o=>o.m.parent&&o.m.parent.remove(o.m)); HZ.shots.length=0;
+  HZ.bridges.forEach(br=>{ br.armed=false; br.front=null; br.boards.forEach(b=>{ b.st=0; b.t=0; b.vy=0; b.col.mesh.visible=true; b.col.mesh.position.copy(b.home); b.col.mesh.rotation.set(0,0,0); LV.solidIn(b.col.solid); }); }); };
+})();
+
+/* ---- lvx_mech2.js ---- */
+// ---------------- LVX mechanics 2: world signature mechanics ----------------
+// phase platforms, switches + timed/permanent bridges, sinking pads, rollers, updrafts, geysers, orbiting platforms,
+// droppers (icicles / stalactites / rivets), divers, darkness with a lantern, slick ice.
+(function(){
+const LV=window.LVX, TH=LV.TH, collider=LV.collider, reg=LV.reg, child=LV.child, fbBox=LV.fbBox, per=LV.per, HZ=LV.HZ;
+Object.assign(HZ,{phase:[],buttons:[],timed:[],sink:[],rollers:[],updrafts:[],geysers:[],orbits:[],droppers:[],divers:[]});
+LV.sw={};
+const T=()=>LV.THEMES[LV.L.theme]||LV.THEMES.jungle;
+const glowMat=(c,o)=>{ const m=new THREE.MeshBasicMaterial(Object.assign({color:c},o||{})); m.userData.rr44=true; return m; };
+const ghostMat=c=>glowMat(c,{transparent:true,opacity:.22,depthWrite:false});
+const model=(name)=>{ try{ return window.RR51?RR51.make(name):null; }catch(_){ return null; } };
+function slabVis(r,top,col,glow){ const g=new THREE.Group(); const b=fbBox(r.x0,r.x1,top-.5,top,r.z0,r.z1,col,col); g.add(b); g.userData.fb=b;
+  const e=new THREE.Mesh(new THREE.BoxGeometry(r.x1-r.x0+.06,.08,r.z1-r.z0+.06),glowMat(glow)); e.position.set((r.x0+r.x1)/2,top-.25,(r.z0+r.z1)/2); g.add(e); g.userData.edge=e;
+  const gh=new THREE.Mesh(new THREE.BoxGeometry(r.x1-r.x0,.5,r.z1-r.z0),ghostMat(glow)); gh.position.set((r.x0+r.x1)/2,top-.25,(r.z0+r.z1)/2); gh.visible=false; g.add(gh); g.userData.ghost=gh; return g; }
+
+const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
+  const mk=(len,o)=>{ o=o||{}; const gap=o.gap||0, dy=o.dy||0, w=o.w||B.c.w, off=o.off||0, top=B.c.y+dy, r=B.rect(gap,gap+len,off-w/2,off+w/2); return {gap,dy,w,off,top,r,len}; };
+  const land=(m,o,c)=>{ const jo=B.jumpOpts(m.gap,m.dy); let cc=c; if(B.c._nextWait){ const a=B.c._nextWait, b=c; cc=b?()=>a()&&b():a; } B.c._nextWait=null;
+    return B.wp(Math.min(m.gap+1.3,m.gap+m.len/2),m.off,m.top,Object.assign(jo,cc?{c:cc}:{},o.wpo||{})); };
+  const fin=(m,col,kind,o,noApples)=>{ B.walk(m.r,m.top); B.zone(m.r,m.top); if(!noApples&&m.gap>1.2&&o.apples!==false) B.arcApples(m.gap,m.dy,m.off);
+    if(m.len>3.4) B.wp(m.gap+m.len-1.2,m.off,m.top); B.adv(m.gap+m.len); B.c.y=m.top; B.c.lat=m.off; B.last={col,r:m.r,top:m.top,len:m.len,kind}; };
+
+  // ---- phase platform: solid for `on` s of every `period` s (flickers its last .6 s), a ghost outline otherwise
+  B.phase=(len,o)=>{ o=o||{}; const m=mk(len,o), P=o.period||3.2, on=o.on||1.9, ph=o.phase||0;
+    const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=slabVis(m.r,m.top,o.color||T().mech,o.glow||T().glow); child(col.mesh,g);
+    const h={...col,g,P,on,ph,solidNow:true}; HZ.phase.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,phase:1});
+    land(m,o,()=>{ const u=per(LV.t,ph,P); return u<on-1.05; }); fin(m,col,'phase',o);
+    B.last.phaseOk=()=>{ const u=per(LV.t,ph,P); return u<on-.7; }; return B; };
+  // ---- a floor button on the current platform: step on it to switch `id` on (timed bridges appear / gates open)
+  B.button=(a,id,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top; const g=new THREE.Group();
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(.8,.9,.16,18),LV.mat(0x4a4a50,{vertexColors:false})); base.position.set(p.x,top+.08,p.z); g.add(base);
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(.6,.6,.2,18),glowMat(o.color||0xff4a3a)); cap.position.set(p.x,top+.22,p.z); g.add(cap); reg(g);
+    HZ.buttons.push({x:p.x,z:p.z,top,id,cap,col:o.color||0xff4a3a,dur:o.dur||0}); B.piece({t:'button',x:p.x,z:p.z,top});
+    B.wp(a,B.c.lat,top,{r:.6}); return B; };
+  // ---- timed platform: solid only while switch `id` is on (dur s after the press; dur 0 = stays on for good)
+  B.timed=(len,id,o)=>{ o=o||{}; const m=mk(len,o);
+    const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=slabVis(m.r,m.top,o.color||T().mech,o.glow||0x7af0ff); child(col.mesh,g);
+    const h={...col,g,id,dur:o.dur||0}; HZ.timed.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,timed:1});
+    land(m,o,()=>LV.swOn(id,1.2)); fin(m,col,'timed',o); return B; };
+  LV.swOn=(id,need)=>{ const s=LV.sw[id]; if(s==null) return false; const b=HZ.buttons.find(b=>b.id===id); const dur=b?b.dur:0; return !dur||LV.t-s<dur-(need||0); };
+  // ---- sinking pad (lily pad / sand / slush): sinks while you stand on it, gives way after `hold` s, floats back up
+  B.sink=(len,o)=>{ o=o||{}; const m=mk(len,o);
+    const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=new THREE.Group();
+    const look=o.look||'lily'; let vis;
+    if(look==='lily'){ const rr=Math.min(m.r.x1-m.r.x0,m.r.z1-m.r.z0)/2+.2; vis=new THREE.Mesh(new THREE.CylinderGeometry(rr,rr*.96,.18,22,1,false,0,Math.PI*1.86),LV.mat(0x4e8a2e,{vertexColors:false,roughness:.6}));
+      vis.position.set((m.r.x0+m.r.x1)/2,m.top-.09,(m.r.z0+m.r.z1)/2); const fl=new THREE.Mesh(new THREE.SphereGeometry(.22,8,6),glowMat(0xffa8d8)); fl.position.set(vis.position.x+rr*.4,m.top+.15,vis.position.z-rr*.3); g.add(fl); }
+    else { vis=fbBox(m.r.x0,m.r.x1,m.top-.6,m.top,m.r.z0,m.r.z1,o.color||0xc8a870,o.color||0xd8b880); }
+    g.add(vis); g.userData.fb=vis; child(col.mesh,g);
+    const h={...col,home:col.mesh.position.clone(),hold:o.hold||1.4,t:0,st:0,depth:o.depth||.9}; HZ.sink.push(h); B.piece({t:'sink',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,look});
+    land(m,o,null).quick=1; fin(m,col,'sink',o); return B; };
+  // ---- roller: a log / snowball / barrel that rolls back down the path every `period` s from b to a (jump it or spin-smash it)
+  B.roller=(a,b,o)=>{ o=o||{}; const top=B.last.top, ax=LV.DIRS[B.c.dir].ax; const pa=B.pt(a,B.c.lat), pb=B.pt(b,B.c.lat), rad=o.r||.75;
+    const look=o.look||'log'; let vis;
+    if(look==='snow'){ vis=new THREE.Mesh(new THREE.IcosahedronGeometry(rad,2),LV.mat(0xf4f8ff,{vertexColors:false,roughness:.8})); }
+    else if(look==='barrel'){ vis=new THREE.Mesh(new THREE.CylinderGeometry(rad,rad,B.c.w*.7,16),LV.mat(0x8a5a32,{vertexColors:false})); if(ax==='z') vis.rotation.z=Math.PI/2; else vis.rotation.x=Math.PI/2; }
+    else { vis=new THREE.Mesh(new THREE.CylinderGeometry(rad,rad,B.c.w*.8,14),LV.mat(0x6a4a2a,{vertexColors:false})); if(ax==='z') vis.rotation.z=Math.PI/2; else vis.rotation.x=Math.PI/2; }
+    const g=new THREE.Group(); g.add(vis); reg(g);
+    const h={g,vis,ax,a:pa[ax],b:pb[ax],other:ax==='x'?pa.z:pa.x,top,rad,period:o.period||3.4,ph:o.phase||0,spd:o.spd||6,pos:pb[ax],dead:0,look};
+    HZ.rollers.push(h); B.piece({t:'enemy',kind:'roller',x:pb.x,z:pb.z,top}); return B; };
+  // ---- updraft: a column of rising air that carries you up `h` metres (steer out at the top)
+  B.updraft=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top, h=o.h||8;
+    const cyl=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.3,h+2,18,1,true),glowMat(o.color||0xe8fbff,{transparent:true,opacity:.16,depthWrite:false,side:THREE.DoubleSide})); cyl.position.set(p.x,top+(h+2)/2,p.z); reg(cyl);
+    const rings=[]; for(let i=0;i<5;i++){ const r=new THREE.Mesh(new THREE.TorusGeometry(1.1,.05,6,24),glowMat(o.color||0xffffff,{transparent:true,opacity:.5})); r.rotation.x=Math.PI/2; r.position.set(p.x,top+i*h/5,p.z); reg(r); rings.push(r); }
+    const base=fbBox(p.x-1.1,p.x+1.1,top,top+.15,p.z-1.1,p.z+1.1,0x5a5a5a,0x7a7a7a); reg(base);
+    HZ.updrafts.push({x:p.x,z:p.z,top,h,cyl,rings}); B.piece({t:'updraft',x:p.x,z:p.z,top,h});
+    B.wp(a,B.c.lat,top,{r:.7,spring:1}); return B; };
+  // ---- geyser / steam vent: blasts up every `period` s (on .9 s) and launches you `pow`
+  B.geyser=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top, P=o.period||3, ph=o.phase||0, pow=o.pow||18;
+    const vent=fbBox(p.x-.7,p.x+.7,top,top+.18,p.z-.7,p.z+.7,0x4a4440,0x3a3430); reg(vent);
+    const jet=new THREE.Mesh(new THREE.CylinderGeometry(.55,.85,6,14,1,true),glowMat(o.color||0xf0f8ff,{transparent:true,opacity:.55,depthWrite:false,side:THREE.DoubleSide})); jet.position.set(p.x,top+3,p.z); reg(jet);
+    const h={x:p.x,z:p.z,top,P,ph,pow,jet,on:false}; HZ.geysers.push(h); B.piece({t:'geyser',x:p.x,z:p.z,top});
+    B.wp(a-1.7,B.c.lat,top,{r:.6,c:()=>{ const u=per(LV.t,ph,P); return u>P-.75&&u<P-.25; }});
+    B.wp(a,B.c.lat,top,{r:.7,spring:1}); return B; };
+  // ---- orbiting platform: circles in the vertical plane along the path (a ferris / gear tooth); ride it from low-near to high-far
+  B.orbit=(len,o)=>{ o=o||{}; const m=mk(len,o), R=o.r||2.6, spd=o.spd||.9, ph=o.phase||0, ax=LV.DIRS[B.c.dir].ax, s=LV.DIRS[B.c.dir].s;
+    const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=slabVis(m.r,m.top,o.color||T().mech,o.glow||T().glow); child(col.mesh,g);
+    const ctr=col.mesh.position.clone(); ctr.y=col.mesh.position.y+R; // centre of the circle; the platform's lowest point is m.top
+    const hub=new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,.5,12),LV.mat(0x6a5a4a,{vertexColors:false})); hub.rotation[ax==='x'?'x':'z']=Math.PI/2; hub.position.copy(ctr); hub.position[ax==='x'?'z':'x']+=-(m.w/2+.4)*(ax==='x'?1:1); reg(hub);
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(.16,R,.16),LV.mat(0x8a7a5a,{vertexColors:false})); reg(arm);
+    const h={...col,ctr,R,spd,ph,ax,s,hub,arm,ang:0,w:m.w}; HZ.orbits.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,orbit:1,R});
+    const along=()=>s*(h.mesh.position[ax]-ctr[ax]), hy=()=>h.mesh.position.y+TH/2;
+    // board near the bottom (coming toward the far side), leave near the top-far quarter
+    LV.route.push({x:ax==='x'?()=>h.mesh.position.x:B.pt(m.gap+m.len/2,m.off).x,z:ax==='z'?()=>h.mesh.position.z:B.pt(m.gap+m.len/2,m.off).z,y:hy,j:1,r:1.4,
+      c:()=>hy()<m.top+.9&&along()<-.2});
+    B.walk({x0:m.r.x0-(ax==='x'?R:0),x1:m.r.x1+(ax==='x'?R:0),z0:m.r.z0-(ax==='z'?R:0),z1:m.r.z1+(ax==='z'?R:0)},m.top,m.top+2*R);
+    B.zone({x0:m.r.x0-R,x1:m.r.x1+R,z0:m.r.z0-(ax==='z'?R:0),z1:m.r.z1+(ax==='z'?R:0)},m.top);
+    B.adv(m.gap+m.len); B.c.y=m.top+R; B.c.lat=m.off; B.last={col,r:m.r,top:m.top+R,len:m.len,kind:'orbit'};
+    B.c._nextWait=()=>along()>R*.55&&hy()>m.top+R*.7; return B; };
+  // ---- dropper: something falls on a marked spot every `period` s (icicle / stalactite / rivet); shadow warns .9 s ahead
+  B.dropper=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top, P=o.period||3.6, ph=o.phase||0;
+    const look=o.look||'icicle'; const col=look==='icicle'?0xcfeeff:look==='rock'?0x8a7a6a:0x9a9aa8;
+    const obj=new THREE.Mesh(new THREE.ConeGeometry(.55,1.8,7),LV.mat(col,{vertexColors:false,roughness:look==='icicle'?.2:.8,metalness:look==='rivet'?.6:0})); obj.rotation.x=Math.PI; reg(obj);
+    const sh=new THREE.Mesh(new THREE.CircleGeometry(.9,20),glowMat(0x000000,{transparent:true,opacity:0,depthWrite:false})); sh.rotation.x=-Math.PI/2; sh.position.set(p.x,top+.03,p.z); reg(sh);
+    const h={x:p.x,z:p.z,top,P,ph,obj,sh,hy:top+12}; HZ.droppers.push(h); B.piece({t:'dropper',x:p.x,z:p.z,top,look});
+    B.wp(a-1.8,B.c.lat,top,{r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>.55&&u<1.2; }});
+    B.wp(a+1.7,B.c.lat,top,{r:.6}); return B; };
+  // ---- diver: a bird that hovers high and swoops at you when you pass under it; stomp it at the bottom of the dive
+  B.diver=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top; const g=new THREE.Group(); const md=model(o.model||'owl'); if(md){ md.scale.multiplyScalar(1.3); g.add(md); } else g.add(fbBox(-.5,.5,-.3,.3,-.4,.4,0x7a5a3a,0x7a5a3a)); reg(g);
+    const h={g,md,e:{moving:true,dead:false,state:'fly'},x:p.x,z:p.z,top,hy:top+4.6,y:top+4.6,st:0,t:0,tx:p.x,tz:p.z,dead:0}; HZ.divers.push(h); B.piece({t:'enemy',kind:'diver',x:p.x,z:p.z,top}); return B; };
+  return B; };
+
+// ---------------- tick ----------------
+const _tick=LV.hzTick; LV.hzTick=function(dt){ _tick(dt); const t=LV.t, P=Player, p=P.pos;
+  for(const h of HZ.phase){ const u=per(t,h.ph,h.P), on=u<h.on, warn=on&&u>h.on-.6; if(on!==h.solidNow){ h.solidNow=on; if(on) LV.solidIn(h.solid); else LV.solidOut(h.solid); }
+    const fb=h.g.userData.fb; fb.visible=on&&!(warn&&Math.sin(t*40)>0)&&!h.g.userData.art; h.g.userData.ghost.visible=!on; h.g.userData.edge.visible=on; if(h.g.userData.art) h.g.userData.art.visible=on&&!(warn&&Math.sin(t*40)>0); }
+  for(const b of HZ.buttons){ const pressed=LV.sw[b.id]!=null&&LV.swOn(b.id,0); b.cap.position.y=b.top+(pressed?.1:.22); b.cap.material.color.setHex(pressed?0x6aff8a:b.col);
+    if(!P.dead&&P.grounded&&Math.abs(p.x-b.x)<.9&&Math.abs(p.z-b.z)<.9&&Math.abs(p.y-b.top)<.4){ if(!pressed){ try{ Audio2.chime?Audio2.chime():Audio2.bounce(); Game.camShake(.08); }catch(_){} } LV.sw[b.id]=t; } }
+  for(const h of HZ.timed){ const on=LV.swOn(h.id,0), left=(()=>{ const s=LV.sw[h.id]; const b=HZ.buttons.find(b=>b.id===h.id); return (s==null)?-1:(b&&b.dur?b.dur-(t-s):99); })();
+    if(on!==!!h.isOn){ h.isOn=on; if(on){ LV.solidIn(h.solid); try{ Particles.spawn(h.mesh.position.x,h.mesh.position.y,h.mesh.position.z,0x7af0ff,10,{spd:3}); }catch(_){} } else LV.solidOut(h.solid); }
+    const fl=on&&left<1.6&&Math.sin(t*30)>0; const fb=h.g.userData.fb; fb.visible=on&&!fl&&!h.g.userData.art; if(h.g.userData.art) h.g.userData.art.visible=on&&!fl; h.g.userData.ghost.visible=!on; h.g.userData.edge.visible=on; }
+  for(const s of HZ.sink){ const on=P.grounded&&P.standingOn===s.solid;
+    if(s.st===0){ if(on){ s.t+=dt; } else s.t=Math.max(0,s.t-dt*.8); const d=-s.depth*Math.min(1,s.t/s.hold)*.6; const ny=s.home.y+d, dy=ny-s.mesh.position.y; s.mesh.position.y=ny; s.solid.c.y=ny; if(on) p.y+=dy;
+      if(s.t>=s.hold){ s.st=1; s.t=0; LV.solidOut(s.solid); try{ Audio2.noise(.2,.2,300); }catch(_){} } }
+    else { s.t+=dt; s.mesh.position.y=s.home.y-s.depth-Math.min(1.5,s.t); if(s.t>2.4){ s.st=0; s.t=0; s.mesh.position.copy(s.home); s.solid.c.y=s.home.y; LV.solidIn(s.solid); } } }
+  for(const r of HZ.rollers){ const u=per(t,r.ph,r.period), life=Math.abs(r.b-r.a)/r.spd; let pos=null;
+    if(r.dead>0){ r.dead-=dt; }
+    if(u<life&&r.dead<=0){ pos=r.b+(r.a-r.b)*(u/life); }
+    r.g.visible=pos!=null; if(pos==null){ r.pos=null; continue; } r.pos=pos;
+    const x=r.ax==='x'?pos:r.other, z=r.ax==='z'?pos:r.other; r.g.position.set(x,r.top+r.rad,z); const roll=-(pos-r.b)/r.rad*Math.sign(r.a-r.b);
+    if(r.look==='snow') r.vis.rotation[r.ax==='x'?'z':'x']=roll*(r.ax==='x'?1:-1); else r.vis.rotation.y=roll;
+    if(!P.dead&&Math.abs(p.x-x)<r.rad+.35&&Math.abs(p.z-z)<(r.ax==='x'?1.6:r.rad+.35)*(r.ax==='z'?1:1)&&p.y<r.top+r.rad*2-.1&&p.y+1.6>r.top){
+      if(P.spinning){ r.dead=r.period; try{ Particles.spawn(x,r.top+r.rad,z,r.look==='snow'?0xffffff:0x8a6a3a,16,{spd:6}); }catch(_){} }
+      else if(P.vel.y<0&&p.y>r.top+r.rad*1.6){ P.vel.y=10; P.grounded=false; }
+      else P.hurt({x:r.ax==='x'?Math.sign(r.a-r.b):0,z:r.ax==='z'?Math.sign(r.a-r.b):0}); } }
+  for(const u of HZ.updrafts){ u.rings.forEach((r,i)=>{ r.position.y=u.top+((t*2.4+i*u.h/5)%(u.h+1)); r.material.opacity=.5*(1-(r.position.y-u.top)/(u.h+1)); });
+    if(!P.dead&&Math.hypot(p.x-u.x,p.z-u.z)<1.25&&p.y>u.top-.3&&p.y<u.top+u.h){ P.vel.y=Math.max(P.vel.y,Math.min(13,6+(u.top+u.h-p.y)*1.4)); P.grounded=false; } }
+  for(const g of HZ.geysers){ const u=per(t,g.ph,g.P), on=u<.9, warn=u>g.P-.6; g.on=on; g.jet.visible=on||warn; g.jet.scale.y=on?1:.15; g.jet.position.y=g.top+(on?3:.45); g.jet.material.opacity=on?.55:.3;
+    if(on&&!P.dead&&Math.hypot(p.x-g.x,p.z-g.z)<.95&&p.y<g.top+1.2&&p.y>g.top-.3){ P.vel.y=g.pow; P.grounded=false; } }
+  for(const o of HZ.orbits){ o.ang=t*o.spd+o.ph; const al=-Math.cos(o.ang)*0+Math.sin(o.ang)*o.R, yy=-Math.cos(o.ang)*o.R; // ang 0 = bottom
+    const nx=o.ctr[o.ax]+o.s*al, ny=o.ctr.y+yy, dA=nx-o.mesh.position[o.ax], dY=ny-o.mesh.position.y; o.mesh.position[o.ax]=nx; o.mesh.position.y=ny; o.solid.c[o.ax]=nx; o.solid.c.y=ny;
+    if(P.standingOn===o.solid){ p[o.ax]+=dA; p.y+=dY; }
+    o.arm.position.copy(o.ctr).lerp(o.mesh.position,.5); o.arm.position[o.ax==='x'?'z':'x']=o.hub.position[o.ax==='x'?'z':'x']; o.arm.lookAt(o.mesh.position.x,o.mesh.position.y,o.mesh.position.z); o.arm.rotateX(Math.PI/2); }
+  for(const d of HZ.droppers){ const u=per(t,d.ph,d.P); let y;
+    if(u<.35){ y=d.hy-(d.hy-d.top)*(u/.35)**2; } else if(u<.55){ y=d.top+.9; } else { y=d.hy; }
+    d.obj.position.set(d.x,y+.9,d.z); d.obj.visible=u<.55||u>d.P-1.0; if(u>d.P-1.0) d.obj.position.y=d.hy+.9-Math.sin(t*50)*.05;
+    d.sh.material.opacity=u>d.P-.9?.45*(1-(d.P-u)/.9):u<.35?.45:0;
+    if(u>=.3&&u<.36){ try{ Game.camShake(.1); }catch(_){} }
+    if(u<.4&&!P.dead&&Math.abs(p.x-d.x)<.9&&Math.abs(p.z-d.z)<.9&&p.y+1.6>y&&p.y<y+1.8) P.hurt({x:0,z:1}); }
+  for(const d of HZ.divers){ if(d.dead>0){ d.dead-=dt; d.g.visible=false; if(d.dead>0) continue; d.st=0; d.y=d.hy; } d.g.visible=true; if(d.md&&d.md.userData.extra){ try{ d.md.userData.extra(d.e,dt,t); }catch(_){} }
+    const dx=p.x-d.x, dz=p.z-d.z;
+    if(d.st===0){ d.y=d.hy+Math.sin(t*2.2)*.3; d.cx=d.x; d.cz=d.z; if(Math.hypot(dx,dz)<3.2&&Math.abs(p.y-d.top)<1.5){ d.st=1; d.t=0; d.tx=p.x; d.tz=p.z; } }
+    else if(d.st===1){ d.t+=dt; if(d.t<.55){ d.y=d.hy+.6*Math.sin(d.t/.55*Math.PI); } else { const k=Math.min(1,(d.t-.55)/.45); d.y=d.hy-(d.hy-d.top-.5)*k; d.cx=d.x+(d.tx-d.x)*k; d.cz=d.z+(d.tz-d.z)*k; if(k>=1){ d.st=2; d.t=0; } } }
+    else { d.t+=dt; if(d.t>.8){ const k=Math.min(1,(d.t-.8)/.8); d.y=d.top+.5+(d.hy-d.top-.5)*k; d.cx+=(d.x-d.cx)*k*.2; d.cz+=(d.z-d.cz)*k*.2; if(k>=1){ d.st=0; } } }
+    d.g.position.set(d.cx,d.y,d.cz);
+    if(!P.dead&&Math.abs(p.x-d.cx)<1&&Math.abs(p.z-d.cz)<1.1&&Math.abs(p.y+.8-d.y)<1.1){ if(P.vel.y<0&&p.y>d.y-.3||P.spinning){ d.dead=4; P.vel.y=11.5; P.grounded=false; try{ Audio2.bounce(); Particles.spawn(d.cx,d.y,d.cz,0xffe080,14,{spd:5}); }catch(_){} } else P.hurt({x:Math.sign(dx)||1,z:0}); } }
+  // darkness: a lantern follows Rumble
+  if(LV.darkLight){ LV.darkLight.position.set(p.x,p.y+2.2,p.z+1.2); }
+};
+const _reset=LV.hzReset; LV.hzReset=function(){ _reset();
+  HZ.sink.forEach(s=>{ s.st=0; s.t=0; s.mesh.position.copy(s.home); s.solid.c.y=s.home.y; LV.solidIn(s.solid); });
+  HZ.divers.forEach(d=>{ d.dead=0; d.st=0; d.y=d.hy; }); HZ.rollers.forEach(r=>r.dead=0);
+  // switches with a timer reset; permanent ones stay on
+  for(const b of HZ.buttons){ if(b.dur) delete LV.sw[b.id]; } };
+const _clr=LV.hzClear; LV.hzClear=function(){ _clr(); Object.assign(HZ,{phase:[],buttons:[],timed:[],sink:[],rollers:[],updrafts:[],geysers:[],orbits:[],droppers:[],divers:[]}); LV.sw={}; };
+LV.threats=()=>HZ.rollers.filter(r=>r.pos!=null).map(r=>({x:r.ax==='x'?r.pos:r.other,z:r.ax==='z'?r.pos:r.other,top:r.top}));
+
+// slick ice: little grip (any LVX solid with .slick)
+{ const _up=updatePlayer; updatePlayer=function(dt){ if(!LV.on) return _up.apply(this,arguments);
+  const sl=Player.grounded&&Player.standingOn&&Player.standingOn.slick; let sa,sf; if(sl){ sa=TUNE.accel; sf=TUNE.friction; TUNE.accel=26; TUNE.friction=1.6; }
+  try{ return _up.apply(this,arguments); } finally { if(sl){ TUNE.accel=sa; TUNE.friction=sf; } } }; }
+
+// darkness: dim the scene lights and give Rumble a lantern (level def: dark:true)
+LV.setDark=function(on){ if(LV.darkLight){ LV.darkLight.parent&&LV.darkLight.parent.remove(LV.darkLight); LV.darkLight=null; }
+  if(LV.darkSaved){ LV.darkSaved.forEach(([l,i])=>l.intensity=i); LV.darkSaved=null; }
+  if(!on) return; LV.darkSaved=[]; scene.traverse(o=>{ if(o.isLight&&!o.userData.lvxLamp){ LV.darkSaved.push([o,o.intensity]); o.intensity*=o.isAmbientLight||o.isHemisphereLight?.32:.22; } });
+  const l=new THREE.PointLight(0xffe0a0,2.4,22,1.6); l.userData.lvxLamp=true; scene.add(l); LV.darkLight=l; };
+})();
+
+/* ---- lvx_dress.js ---- */
+// ---------------- LVX dressing: kit props per world, placed off the play lanes and out of the camera strip ----------------
+(function(){
+const LV=window.LVX;
+// top = small props on wide platforms (back edges), floor = big props on the valley floor / around the level, sky = floating extras
+const DRESS={
+  jungle:{drop:12, top:[['Bush_Common',1.1],['Bush_Common_Flowers',1],['Fern_1',1.3],['Flower_3_Group',1.2],['Grass_Common_Tall',1.2],['Rock_Moss_1',.7],['Plant_1_Big',.9],['Mushroom_Common',1.2]],
+          floor:[['CartoonTree_Round',2.4],['CartoonTree_Layered',2.6],['Pine_1',2.4],['Rock_Moss_2',2.4],['CartoonTree_Umbrella',2.4],['Pine_3',2.6]]},
+  temple:{drop:10, top:[['D_Urns',1],['D_Tuft',1.2],['Ruin_Broken',.8],['Rock_Sand_1',.7],['D_Brazier',1],['Ruin_Column',.8]],
+          floor:[['D_Obelisk',2.6],['D_Colonnade',2.2],['D_RuinWall',2.4],['CartoonTree_Palm',3.4],['Rock_Sand_2',3.2],['D_Guardian',2.6],['Ruin_Arch',2.4],['D_Pyramid',5]]},
+  factory:{drop:14, top:[['F_Barrels',1],['Crates',1],['F_Barrier',1],['Tank',.6]],
+          floor:[['F_Stack',3],['F_Cooling',2.6],['F_Gantry',2.6],['F_Machine',2.6],['Chimney',3.2],['F_PipeRun',2.6],['F_Crane',2.4],['Tank',2.6]]},
+  sky:{drop:0, float:true, top:[['SK_Column',.8],['SK_Brazier',1],['Bush_Common',1],['Flower_4_Group',1.2],['SK_Rail',1]],
+          floor:[['SK_IslandA',3],['SK_IslandB',3.2],['SK_IslandC',3],['SK_IslandD',2.8],['SK_CloudA',4],['SK_CloudB',4.4],['SK_CloudC',4],['SK_Arch',2.6],['SK_Debris',2.6]]},
+  core:{drop:12, top:[['V_Vent',1],['V_MagmaRock',.8],['Rock_Basalt_1',.8],['CT_Spikes',.8]],
+          floor:[['V_Basalt',3],['V_Obsidian',3],['V_DeadTree',3],['Rock_Basalt_2',3],['Spire_1',3],['V_Volcano',4],['V_LavaPool',3]]},
+  crystal:{drop:14, top:[['C_CrystalsA',1],['C_Glowcap',1.1],['C_Mushrooms',1],['Crystal_1',.8],['C_Lantern',1],['Mushroom_Glow_1',1]],
+          floor:[['C_GiantSpire',3],['C_CrystalWall',3],['C_Stalagmites',3],['C_Geode',2.6],['Crystal_2',3.2],['Crystal_3',3],['C_CrystalsB',3],['Rock_Cave_2',3]]},
+  frost:{drop:12, top:[['S_Drift',1],['S_Lantern',1],['Rock_Ice_1',.7],['S_Snowman',.9],['IceShards',.8],['S_Log',.9]],
+          floor:[['CartoonTree_SnowPine',3.6],['Pine_2',3.8],['S_IceSpikes',3],['Rock_Ice_2',3],['S_Cabin',2.4],['Prop_Ice',3],['CartoonTree_SnowPine',4.2]]},
+  marsh:{drop:8, top:[['M_Toadstools',1],['M_Cattails',1.1],['Reeds',1.1],['M_LanternPost',1],['Log_Mossy',.8]],
+          floor:[['M_Mangrove',3.4],['CartoonTree_Swamp',3.6],['V_DeadTree',3.2],['M_Dock',2.4],['TwistedTree_2',3.6],['M_Cattails',3],['Rock_Moss_3',3]]},
+  clock:{drop:16, top:[['K_Lamp',1],['K_Chimneys',.8],['Crates',.9],['K_Neon',.9]],
+          floor:[['K_ClockTower',3],['K_House',3],['K_RoofRow',3],['K_WaterTower',3],['K_PipeStack',3],['K_GearWall',3],['K_ClockFacade',3],['K_GearSpin',3]]},
+  citadel:{drop:12, top:[['CT_Brazier',1],['CT_Banner',1],['CT_Spikes',.8],['V_MagmaRock',.8]],
+          floor:[['CT_Tower',3],['Spire_2',3.2],['V_Obsidian',3],['Rock_Basalt_3',3],['CT_Banner',3],['V_Basalt',3]]},
+};
+LV.DRESS=DRESS;
+function rnd(seed){ let s=seed|0||1; return ()=>{ s=(s*16807)%2147483647; return (s-1)/2147483646; }; }
+function inCamStrip(x,z){ // the space between the camera and the lanes: south of E/W zones, behind N zones
+  for(const zn of LV.zones){ const ew=zn.dir!=='N';
+    if(ew){ if(x>zn.x0-6&&x<zn.x1+6&&z>zn.z0-1&&z<zn.z1+17) return true; }
+    else { if(x>zn.x0-4&&x<zn.x1+4&&z>zn.z0-2&&z<zn.z1+14) return true; } }
+  return false; }
+function distWalk(x,z){ let d=1e9; for(const w of LV.walk){ const dx=Math.max(w.x0-x,0,x-w.x1), dz=Math.max(w.z0-z,0,z-w.z1); d=Math.min(d,Math.hypot(dx,dz)); } return d; }
+function nearRoute(x,z,y,r){ return LV.route.some(w=>{ const wx=typeof w.x==='function'?null:w.x, wz=typeof w.z==='function'?null:w.z; return wx!=null&&wz!=null&&Math.hypot(wx-x,wz-z)<r; }); }
+LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!window.RR_nkitBuild||!window.RR_NKIT||!RR_NKIT.parts) return; const R=rnd(LV.key.charCodeAt(0)*97+LV.key.charCodeAt(2)*13);
+  const place=[]; const has=n=>!!RR_NKIT.parts[n];
+  const tops=D.top.filter(t=>has(t[0])), floors=D.floor.filter(t=>has(t[0]));
+  // small props on the wide platforms: the back edge, away from the route and pickups
+  for(const p of LV.pieces){ if(p.t!=='plat'||!(p.kind==='ground'||p.kind==='pad'||p.kind==='brick'||p.kind==='metal')) continue; const W=p.x1-p.x0, Dp=p.z1-p.z0; if(W*Dp<18) continue;
+    const n=Math.min(4,Math.floor(W*Dp/14)); for(let i=0;i<n;i++){ let x,z; if(p.dir==='N'){ x=R()<.5?p.x0+.55:p.x1-.55; z=p.z0+.8+R()*(Dp-1.6); } else { z=p.z0+.5+R()*.4; x=p.x0+.8+R()*(W-1.6); }
+      if(nearRoute(x,z,p.top,1.6)||!tops.length) continue; const t=tops[Math.floor(R()*tops.length)]; place.push([t[0],x,p.top,z,t[1]*(.8+R()*.4),R()*6.28]); } }
+  // big props on the floor around the level (never in the camera strip, never on the lanes)
+  if(floors.length){ const b=LV.bounds, fy=D.float?null:b.y0-D.drop-1; const step=D.float?14:8;
+    for(let x=b.x0-60;x<=b.x1+60;x+=step) for(let z=b.z0-60;z<=b.z1+30;z+=step){ const px=x+(R()-.5)*step*.8, pz=z+(R()-.5)*step*.8; const d=distWalk(px,pz);
+      if(d<(D.float?16:13)||d>60||inCamStrip(px,pz)) continue; if(R()<.55) continue; const t=floors[Math.floor(R()*floors.length)];
+      const y=D.float?b.y0-14+R()*(b.y1-b.y0+20):fy; place.push([t[0],px,y,pz,t[1]*(.75+R()*.5)*(1+Math.min(1,d/40)*.8),R()*6.28]); } }
+  if(place.length) try{ RR_nkitBuild(place); }catch(e){ console.warn('[LVX] dress',e); }
+  LV.dressCount=place.length; };
+})();
+
+/* ---- lvx_run.js ---- */
+// ---------------- LVX runtime: build hook, camera, checkpoints, respawn, finish, bot, art export ----------------
+(function(){
+const LV=window.LVX;
+LV.def=(key,o)=>{ LV.defs[key]=o; };
+function L0(idx){ return (typeof LEVELS!=='undefined'&&LEVELS[idx!=null?idx:Game.levelIdx])||null; }
+function isLV(idx){ const L=L0(idx); return !!(L&&L.lvx&&LV.defs[keyOf2(L)]); }
+function keyOf2(L){ return L.name.slice(0,3); }
+LV.isLV=isLV;
+
+LV.build=function(L){ const key=keyOf2(L), def=LV.defs[key]; LV.on=true; LV.key=key; LV.L=Object.assign({},L,{theme:def.theme||L.theme});
+  Object.assign(LV,{route:[],zones:[],pieces:[],walk:[],meshes:[],fallback:[],kitSwaps:[],solids:new Set(),cps:[],goal:null,told:{},t:0,lastY:0,dying:false,zone:null,artOn:false,cpCur:null});
+  LV.hzClear(); World.sideLimit=1e4; World.length=400;
+  const before=new Set(World.root.children);
+  const B=LV.Builder(LV.L); def.build(B,LV.L);
+  if(LV.goal) addGoalAt(-LV.goal.z,LV.goal.top);
+  Game.hintQueue=[];
+  LV.keep=new Set(World.root.children.filter(c=>!before.has(c)));
+  LV.bounds=LV.walk.reduce((b,w)=>({x0:Math.min(b.x0,w.x0),x1:Math.max(b.x1,w.x1),z0:Math.min(b.z0,w.z0),z1:Math.max(b.z1,w.z1),y0:Math.min(b.y0,w.top),y1:Math.max(b.y1,w.yTop)}),{x0:1e9,x1:-1e9,z0:1e9,z1:-1e9,y0:1e9,y1:-1e9});
+  if(def.dress) try{ def.dress(B,LV.L); }catch(e){ console.warn('[LVX] dress',e); }
+  ART.want=key; LV.ART.cur=null;
+  LV.artLoad=LV.artLoad||null; };
+const ART=LV.ART;
+
+// ---------------- camera: side view on east/west paths, behind view on north paths ----------------
+const RIG={ side:{r:13.5,h:3.6,lookH:2.0,ahead:0,lead:5}, behind:{r:9.5,h:5.2,lookH:1.4,ahead:7,lead:0}, climb:{r:14.5,h:4.6,lookH:3.4,ahead:0,lead:0} };
+const cam={r:9,h:4,lookH:2,ahead:4,lead:0,ax:0,ay:0,az:0,init:false};
+function zoneAt(p){ let best=null,bd=1e9; for(const z of LV.zones){ if(p.x<z.x0-.6||p.x>z.x1+.6||p.z<z.z0-.6||p.z>z.z1+.6) continue; const d=Math.abs(p.y-z.y); if(d<bd&&d<2.5){ bd=d; best=z; } } return best; }
+function rigFor(z){ if(!z) return RIG.behind; const base=z.cam&&z.cam.mode?RIG[z.cam.mode]:(z.dir==='N'?RIG.behind:RIG.side); const r=Object.assign({},base,z.cam||{});
+  if(z.dir==='E'&&!(z.cam&&z.cam.lead!=null)) r.lead=Math.abs(base.lead); if(z.dir==='W'&&!(z.cam&&z.cam.lead!=null)) r.lead=-Math.abs(base.lead); return r; }
+LV.camUpdate=function(dt){ const p=Player.pos;
+  if(LV.debugCam){ camera.position.copy(LV.debugCam.pos); camera.lookAt(LV.debugCam.look); return; }
+  if(Player.grounded||!LV.zone){ const z=zoneAt(p); if(z) LV.zone=z; }
+  const R=rigFor(LV.zone);
+  if(!cam.init){ Object.assign(cam,R,{ax:p.x,ay:p.y,az:p.z,init:true}); }
+  const kp=1-Math.exp(-dt*2.0); ['r','h','ahead','lookH','lead'].forEach(n=>cam[n]+=(R[n]-cam[n])*kp);
+  cam.ax+=(p.x-cam.ax)*(1-Math.exp(-dt*8)); cam.az+=(p.z-cam.az)*(1-Math.exp(-dt*6)); cam.ay+=(p.y-cam.ay)*(1-Math.exp(-dt*(Player.grounded?5:2.2)));
+  if(p.y<cam.ay-3) cam.ay=p.y+3; if(p.y>cam.ay+3.5) cam.ay=p.y-3.5;
+  camera.position.set(cam.ax+cam.lead,cam.ay+cam.h,cam.az+cam.r);
+  if(Game.shake>0){ const s=Game.shake*.45; camera.position.x+=(Math.random()-.5)*2*s; camera.position.y+=(Math.random()-.5)*2*s; }
+  camera.lookAt(cam.ax+cam.lead,cam.ay+cam.lookH,cam.az-cam.ahead); };
+LV.snapCam=()=>{ cam.init=false; };
+
+// ---------------- checkpoints, finish, falls ----------------
+function cpTick(){ const p=Player.pos; LV.cps.forEach((c,i)=>{ if(c.hit) return; if(Math.hypot(p.x-c.x,p.z-c.z)<2.2&&Math.abs(p.y-c.top)<1.2&&Player.grounded){ c.hit=true; LV.cpCur=c; if(c.crate&&!c.crate.broken){ try{ breakCrate(c.crate,true); }catch(_){} } } }); }
+LV.atExit=()=>{ const g=LV.goal; if(!g) return false; const p=Player.pos; return Math.hypot(p.x-g.x,p.z-g.z)<2.4&&Math.abs(p.y-g.top)<1.5; };
+const _ab=window.RR_arenaBlocks; window.RR_arenaBlocks=function(){ if(LV.on) return !LV.atExit(); return _ab?_ab():false; };
+function fallTick(){ const P=Player, p=P.pos; if(P.grounded&&P.standingOn) LV.lastY=p.y;
+  if(!LV.dying&&!P.dead&&!P.grounded&&(p.y<LV.lastY-7.8||p.y<LV.bounds.y0-10)){ LV.dying=true; Game.fallDeath(); } }
+
+// ---------------- hooks into the game ----------------
+const _bl=buildLevel; buildLevel=function(idx){ LV.on=isLV(idx); const r=_bl.apply(this,arguments); try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} if(!LV.on) return r;
+  try{ const keep=LV.keep; if(World.goal&&World.goal.mesh){ keep.add(World.goal.mesh); World.goal.mesh.position.set(LV.goal.x,LV.goal.top,LV.goal.z); World.goal.z=LV.goal.z; }
+    (World.crates||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); (World.collectibles||[]).forEach(c=>c.mesh&&keep.add(c.mesh));
+    World.root.children.slice().forEach(ch=>{ if(!keep.has(ch)&&!(ch.isInstancedMesh&&ch.userData.rr44&&!ch.userData.rr45)) World.root.remove(ch); });
+    World.solids=World.solids.filter(s=>s.lvx||(World.crates||[]).some(c=>c.solid===s));
+    ['decos','bgAnims','hazards','enemies','movers','triggers','killZones','bonusZones'].forEach(k=>{ if(Array.isArray(World[k])) World[k]=World[k].filter(o=>{ const m=o&&(o.mesh||o.m||o.g||o.group); return m&&keep.has(m); }); });
+    World.chase=null; World.sideLimit=1e4;
+    try{ LV.dressAuto&&LV.dressAuto(); }catch(e){ console.warn('[LVX] dress',e); } const key=LV.key; LV.artLoadFn(key,sc=>{ if(LV.on&&LV.key===key) LV.artApply(sc); });
+  }catch(e){ console.warn('[LVX] cleanup',e); }
+  return r; };
+if(window.RR44&&RR44.fixLevel){ const f=RR44.fixLevel; RR44.fixLevel=function(idx){ if(isLV(idx)) return; return f.apply(this,arguments); }; }
+if(window.RR44&&RR44.levelDesign){ const f=RR44.levelDesign; RR44.levelDesign=function(idx){ if(isLV(idx)) return; return f.apply(this,arguments); }; }
+if(typeof startFlyover==='function'){ const f=startFlyover; startFlyover=function(){ if(LV.on) return; return f.apply(this,arguments); }; }
+if(typeof lateralLimit==='function'){ const f=lateralLimit; lateralLimit=function(){ if(LV.on) return 1e4; return f.apply(this,arguments); }; }
+if(typeof hasSupportAt==='function'){ const f=hasSupportAt; hasSupportAt=function(){ if(LV.on) return true; return f.apply(this,arguments); }; }
+const _bcl=buildCampaignLevel; buildCampaignLevel=function(idx,L){ if(L&&L.lvx&&LV.defs[keyOf2(L)]) return LV.build(L); return _bcl.apply(this,arguments); };
+const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); if(LV.on&&Game.state==='play'){ try{ LV.hzTick(dt); cpTick(); fallTick(); }catch(e){ console.warn('[LVX] tick',e); } }
+  if(LV.on&&(Game.state==='play'||Game.state==='complete')) LV.camUpdate(dt); return r; };
+// sideways touch-stick damping workaround (as GB13): the engine damps vel.x when no left/right KEY is held
+const _up=updatePlayer; updatePlayer=function(dt){ if(!LV.on) return _up.apply(this,arguments); const l=Input.left, r=Input.right; if(Math.abs(Input.ax||0)>.18){ Input.left=null; Input.right=null; } const res=_up.apply(this,arguments); Input.left=l; Input.right=r; return res; };
+const _rs=Game.respawn.bind(Game); Game.respawn=function(){ const r=_rs.apply(this,arguments); if(!LV.on) return r;
+  const c=LV.cpCur, st=LV.route[0]; const x=c?c.x:st?st.x:0, z=c?c.z:st?st.z:-2, y=c?c.top:(st?(typeof st.y==='function'?st.y():st.y):0);
+  Player.pos.set(x,y+.05,z); Player.vel.set(0,0,0); LV.lastY=y; LV.dying=false; LV.hzReset(); cam.init=false; LV.zone=null; return r; };
+{ const f=Game.beginLevel; Game.beginLevel=function(){ const r=f.apply(this,arguments); if(LV.on){ const s=LV.route[0]; if(s){ Player.pos.set(s.x,(typeof s.y==='function'?s.y():s.y)+.05,s.z); } LV.lastY=Player.pos.y; cam.init=false; if(LV.defs[LV.key].hint) try{ Game.hint(LV.defs[LV.key].hint); }catch(_){} } return r; }; }
+
+// ---------------- art loading + export ----------------
+LV.artLoadFn=function(key,cb){ if(ART.cache[key]!==undefined){ cb(ART.cache[key]); return; } if(!THREE.GLTFLoader){ cb(null); return; }
+  new THREE.GLTFLoader().load('assets/levels/lv_'+key+'.glb',g=>{ g.scene.traverse(o=>{ if(o.isMesh){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; if(m.map) m.map.anisotropy=4; }); } }); ART.cache[key]=g.scene; cb(g.scene); },undefined,()=>{ ART.cache[key]=null; cb(null); }); };
+LV.artApply=function(sc){ if(!sc||!LV.on) return; ART.cur=sc; LV.fallback.forEach(m=>m.visible=false);
+  const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
+  g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back/.test(o.name+(o.parent&&o.parent.name)); } });
+  LV.reg(g); LV.artOn=true; LV.kitSwaps.forEach(f=>{ try{ f(); }catch(e){ console.warn('[LVX] kit',e); } }); };
+LV.manifest=()=>{ const r=v=>typeof v==='number'?Math.round(v*100)/100:v; const cl=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,r(v)]));
+  return {key:LV.key,theme:LV.L.theme,pieces:LV.pieces.map(cl),walk:LV.walk.map(w=>[w.x0,w.x1,w.z0,w.z1,w.top,w.yTop].map(r)),zones:LV.zones.map(z=>({x0:r(z.x0),x1:r(z.x1),z0:r(z.z0),z1:r(z.z1),y:r(z.y),dir:z.dir})),bounds:cl(LV.bounds),dress:LV.L.dressSpec||null}; };
+LV.saveManifest=async()=>{ const m=LV.manifest(); const res=await fetch('/__save?path=overhaul/tools/blender/data/lv_'+m.key+'.json',{method:'POST',body:JSON.stringify(m)}); return res.status; };
+
+// ---------------- the bot (dev): drives real key events along LV.route ----------------
+LV.bot=(function(){ const held=new Set(); const kd=c=>{ if(held.has(c)) return; held.add(c); window.dispatchEvent(new KeyboardEvent('keydown',{code:c,key:c,bubbles:true})); };
+  const ku=c=>{ if(!held.has(c)) return; held.delete(c); window.dispatchEvent(new KeyboardEvent('keyup',{code:c,key:c,bubbles:true})); }; const rel=()=>[...held].forEach(ku);
+  const S={on:false}; const val=v=>typeof v==='function'?v():v;
+  function step(){ if(!S.on) return; requestAnimationFrame(step); const T=((performance.now()-S.t0)/1000);
+    if(T>S.max){ S.on=false; rel(); S.log.push('TIMEOUT@wp'+S.i); return; }
+    if(Game.state!=='play'){ rel(); if(Game.state==='complete'){ S.on=false; S.done=true; S.time=T; S.log.push('COMPLETE t='+T.toFixed(1)); } if(Game.state==='over'){ S.on=false; S.log.push('GAMEOVER'); } return; }
+    if(Game.lives<S.lives){ S.lives=Game.lives; S.deaths++; S.log.push('DEATH@wp'+S.i+' p='+Player.pos.toArray().map(v=>v.toFixed(1))); S.dead=true; }
+    if(Player.dead){ rel(); return; }
+    if(S.dead){ S.dead=false; let k=0; for(let i=0;i<LV.route.length;i++){ if(LV.route[i].cp&&LV.route[i].cp<=S.cp) k=i+1; } S.i=k; }
+    if(Game.hp<S.hp){ S.hits++; S.log.push('HIT@wp'+S.i); } S.hp=Game.hp;
+    const P=Player.pos, w=LV.route[S.i]; if(!w){ rel(); return; }
+    const wx=val(w.x), wz=val(w.z), top=val(w.y), ex=wx-P.x, ez=wz-P.z, d=Math.hypot(ex,ez);
+    if((Player.grounded&&Math.abs(P.y-top)<.6&&d<(w.r||(w.j?1.1:1.5)))||(w.spring&&d<1.2&&Player.vel.y>8)){ if(w.cp) S.cp=w.cp; S.i++; S.stuck=0; return; }
+    if(w.c&&Player.grounded&&!w.c()){ ['KeyA','KeyD','KeyW','KeyS'].forEach(ku); return; }
+    const sup=(x,z,y)=>World.solids.some(o=>Math.abs(o.c.y+o.h.y-y)<.4&&Math.abs(x-o.c.x)<o.h.x&&Math.abs(z-o.c.z)<o.h.z);
+    const edge=Player.grounded&&d>.8&&!sup(P.x+ex/d*.75,P.z+ez/d*.75,P.y);
+    const foe=[...LV.HZ.walkers,...LV.HZ.guards].find(g=>{ if(g.dead) return false; const gx=g.ax==='x'?g.pos:g.other, gz=g.ax==='z'?g.pos:g.other; const dd=Math.hypot(gx-P.x,gz-P.z); return dd<2.8&&Math.abs(g.top-P.y)<.6&&(ex*(gx-P.x)+ez*(gz-P.z))>0; })||(LV.threats?LV.threats():[]).find(g=>{ const dd=Math.hypot(g.x-P.x,g.z-P.z); return dd<2.6&&dd>.4&&Math.abs(g.top-P.y)<.6; });
+    if((foe||(w.j&&(P.y<top-.3||edge)&&(d<3.6||edge)))&&Player.grounded&&S.jt<=0){ kd('Space'); S.jt=.3; S.dj=w.dj?1:0; }
+    if(S.jt>0){ S.jt-=1/60; if(S.jt<=0) ku('Space'); }
+    if(S.dj===1&&!Player.grounded&&S.jt<=0&&Player.vel.y<3){ kd('Space'); S.jt=.25; S.dj=2; }
+    let dx=ex/(d||1), dz=ez/(d||1); if(d<.3){ dx=0; dz=0; }
+    const want=new Set(); if(dx>.38) want.add('KeyD'); if(dx<-.38) want.add('KeyA'); if(dz<-.38) want.add('KeyW'); if(dz>.38) want.add('KeyS');
+    if(!Player.grounded&&d<.7) want.clear(); if(w.spring&&Player.grounded&&d<.6) want.clear();
+    ['KeyA','KeyD','KeyW','KeyS'].forEach(c=>{ if(want.has(c)) kd(c); else ku(c); });
+    if(S.lp&&Math.hypot(P.x-S.lp.x,P.z-S.lp.z)<.002&&Player.grounded&&d>1.2&&!w.c&&!w.spring){ if(++S.stuck>90&&S.jt<=0){ kd('Space'); S.jt=.3; S.stuck=0; S.log.push('unstick@'+S.i); } } else S.stuck=0;
+    S.lp={x:P.x,z:P.z}; }
+  return { S, run(max){ rel(); Object.assign(S,{on:true,i:0,log:[],deaths:0,hits:0,cp:0,dead:false,done:false,hp:Game.hp,lives:Game.lives,t0:performance.now(),jt:0,dj:0,stuck:0,max:max||300}); requestAnimationFrame(step); }, stop(){ S.on=false; rel(); } }; })();
+})();
+
+/* ---- 00_levels.js ---- */
+// Level registry helper: LVX.level(key, {name, sub, theme, sky, fog...}, def) patches the LEVELS entry and registers the builder.
+(function(){ const LV=window.LVX;
+LV.level=function(key,meta,def){ LV.def(key,def); const i=LEVELS.findIndex(l=>l.name.slice(0,3)===key); if(i<0) return; const L=LEVELS[i];
+  Object.assign(L,meta||{}); L.lvx=true; delete L.graybox; L.theme=def.theme||L.theme; };
+})();
+
+/* ---- 11_canopy.js ---- */
+// 1-1 Canopy Steps — signature: BOUNCE MUSHROOMS. Forest floor -> canopy -> giant mushroom.
+// intro: one mushroom on safe ground (miss = land back on the floor) / develop: mushrooms over gaps, a boar, a bat /
+// twist: mushrooms on crumbling planks (bounce before they drop) / conclude: an easy canopy run to the giant mushroom.
+LVX.level('1-1',{name:'1-1 Canopy Steps',sub:'Bounce up to the treetops',theme:'jungle',sky:['#7cd2ff','#bfe9ff'],fog:0xbfe3d0,fogN:70,fogF:200,amb:.78},{
+  theme:'jungle', hint:'1-1 Canopy Steps — bounce on the glowing mushrooms to climb into the treetops!',
+  build(B){
+    // ---- A: the forest floor (north), first mushroom
+    B.start(0,0,-2,'N',{w:5});
+    B.plat(16,{kind:'ground',w:7}).apples(5);
+    B.plat(6,{gap:2.4,kind:'ledge',w:5}).apples(2);
+    B.plat(10,{gap:2.6,dy:1.2,kind:'pad',w:7});
+    B.spring(-3);                                                   // first mushroom: up onto the ledge
+    B.plat(8,{gap:.5,dy:4.6,kind:'ledge',w:6}).apples(3);
+    B.crate('basic',-5,{off:-1.5}).crate('basic',-5,{off:1.5}).crate('mystery',-2.5,{off:0});
+    B.plat(10,{gap:3,kind:'pad',w:7}); B.walker(-8,-2,{model:'boar'}); B.cp(-3);    // CP1 + first boar
+    // ---- B: east along a fallen trunk, mushrooms over gaps (side view)
+    B.turn('E',{gap:2.5,dy:1.2,size:8});
+    B.plat(7,{kind:'deck',w:4}).apples(3);
+    B.spring(-1.2);
+    B.plat(5,{gap:3.5,dy:3.2,kind:'ledge',w:4});
+    B.plat(6,{gap:2.6,kind:'ledge',w:4}); B.bat(1.6,2.4,{wait:true});
+    B.plat(5,{gap:3,dy:1.4,kind:'ledge',w:4}).apples(2);
+    B.spring(-1.3);
+    B.plat(8,{gap:4,dy:3.6,kind:'pad',w:6}); B.walker(-6,-1.5,{model:'beetle',armored:true,spd:1.6});
+    B.cp(-2);                                                                       // CP2
+    // optional: a high branch with the golden apple (a mushroom on the pad's back corner)
+    B.branch(B=>{ B.c.lat=-1.8; B.spring(-6.5); const p=B.pt(-6.5,-1.8); B.c.x=p.x; B.c.z=p.z; B.dir('N'); B.c.lat=0; B.plat(3,{gap:1.2,dy:5.2,kind:'ledge',w:3,apples:false}); B.relic(-1.5); B.apples(2,{h:.6}); });
+    // ---- C: north up the canopy: mushrooms on crumbling planks (the twist)
+    B.turn('N',{gap:2.4,dy:.8,size:7});
+    B.crumble(3,{gap:2.4,dy:.6,w:4});
+    B.crumble(3,{gap:2.6,dy:.6,w:4});
+    B.plat(6,{gap:2.4,dy:.6,kind:'ledge',w:5}).apples(2);
+    B.spring(-1.5);
+    B.plat(6,{gap:3.2,dy:4,kind:'deck',w:5}); B.shooter(-1,{model:'owl',h:1.4,period:3});
+    B.plat(7,{gap:2.8,dy:.8,kind:'pad',w:7}); B.cp(-2);                              // CP3
+    // ---- D: west to the giant mushroom (conclude: wide, easy, lots of apples)
+    B.turn('W',{gap:2.4,size:7});
+    B.mover(4,{gap:2.5,amp:2.2,spd:1.0,w:4});
+    B.plat(8,{gap:2.5,dy:1,kind:'deck',w:4}).apples(4);
+    B.plat(6,{gap:2.6,dy:1.2,kind:'ledge',w:4}).apples(2).crate('mystery',-3);
+    B.plat(12,{gap:2.6,dy:1.2,kind:'pad',w:8}).apples(5); B.goal(-6);
+  },
+});
+
+</script>
+<!-- LVX END -->
 </body>
 </html>
 

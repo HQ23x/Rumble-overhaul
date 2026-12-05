@@ -1,0 +1,115 @@
+// ---------------- LVX runtime: build hook, camera, checkpoints, respawn, finish, bot, art export ----------------
+(function(){
+const LV=window.LVX;
+LV.def=(key,o)=>{ LV.defs[key]=o; };
+function L0(idx){ return (typeof LEVELS!=='undefined'&&LEVELS[idx!=null?idx:Game.levelIdx])||null; }
+function isLV(idx){ const L=L0(idx); return !!(L&&L.lvx&&LV.defs[keyOf2(L)]); }
+function keyOf2(L){ return L.name.slice(0,3); }
+LV.isLV=isLV;
+
+LV.build=function(L){ const key=keyOf2(L), def=LV.defs[key]; LV.on=true; LV.key=key; LV.L=Object.assign({},L,{theme:def.theme||L.theme});
+  Object.assign(LV,{route:[],zones:[],pieces:[],walk:[],meshes:[],fallback:[],kitSwaps:[],solids:new Set(),cps:[],goal:null,told:{},t:0,lastY:0,dying:false,zone:null,artOn:false,cpCur:null});
+  LV.hzClear(); World.sideLimit=1e4; World.length=400;
+  const before=new Set(World.root.children);
+  const B=LV.Builder(LV.L); def.build(B,LV.L);
+  if(LV.goal) addGoalAt(-LV.goal.z,LV.goal.top);
+  Game.hintQueue=[];
+  LV.keep=new Set(World.root.children.filter(c=>!before.has(c)));
+  LV.bounds=LV.walk.reduce((b,w)=>({x0:Math.min(b.x0,w.x0),x1:Math.max(b.x1,w.x1),z0:Math.min(b.z0,w.z0),z1:Math.max(b.z1,w.z1),y0:Math.min(b.y0,w.top),y1:Math.max(b.y1,w.yTop)}),{x0:1e9,x1:-1e9,z0:1e9,z1:-1e9,y0:1e9,y1:-1e9});
+  if(def.dress) try{ def.dress(B,LV.L); }catch(e){ console.warn('[LVX] dress',e); }
+  ART.want=key; LV.ART.cur=null;
+  LV.artLoad=LV.artLoad||null; };
+const ART=LV.ART;
+
+// ---------------- camera: side view on east/west paths, behind view on north paths ----------------
+const RIG={ side:{r:13.5,h:3.6,lookH:2.0,ahead:0,lead:5}, behind:{r:9.5,h:5.2,lookH:1.4,ahead:7,lead:0}, climb:{r:14.5,h:4.6,lookH:3.4,ahead:0,lead:0} };
+const cam={r:9,h:4,lookH:2,ahead:4,lead:0,ax:0,ay:0,az:0,init:false};
+function zoneAt(p){ let best=null,bd=1e9; for(const z of LV.zones){ if(p.x<z.x0-.6||p.x>z.x1+.6||p.z<z.z0-.6||p.z>z.z1+.6) continue; const d=Math.abs(p.y-z.y); if(d<bd&&d<2.5){ bd=d; best=z; } } return best; }
+function rigFor(z){ if(!z) return RIG.behind; const base=z.cam&&z.cam.mode?RIG[z.cam.mode]:(z.dir==='N'?RIG.behind:RIG.side); const r=Object.assign({},base,z.cam||{});
+  if(z.dir==='E'&&!(z.cam&&z.cam.lead!=null)) r.lead=Math.abs(base.lead); if(z.dir==='W'&&!(z.cam&&z.cam.lead!=null)) r.lead=-Math.abs(base.lead); return r; }
+LV.camUpdate=function(dt){ const p=Player.pos;
+  if(LV.debugCam){ camera.position.copy(LV.debugCam.pos); camera.lookAt(LV.debugCam.look); return; }
+  if(Player.grounded||!LV.zone){ const z=zoneAt(p); if(z) LV.zone=z; }
+  const R=rigFor(LV.zone);
+  if(!cam.init){ Object.assign(cam,R,{ax:p.x,ay:p.y,az:p.z,init:true}); }
+  const kp=1-Math.exp(-dt*2.0); ['r','h','ahead','lookH','lead'].forEach(n=>cam[n]+=(R[n]-cam[n])*kp);
+  cam.ax+=(p.x-cam.ax)*(1-Math.exp(-dt*8)); cam.az+=(p.z-cam.az)*(1-Math.exp(-dt*6)); cam.ay+=(p.y-cam.ay)*(1-Math.exp(-dt*(Player.grounded?5:2.2)));
+  if(p.y<cam.ay-3) cam.ay=p.y+3; if(p.y>cam.ay+3.5) cam.ay=p.y-3.5;
+  camera.position.set(cam.ax+cam.lead,cam.ay+cam.h,cam.az+cam.r);
+  if(Game.shake>0){ const s=Game.shake*.45; camera.position.x+=(Math.random()-.5)*2*s; camera.position.y+=(Math.random()-.5)*2*s; }
+  camera.lookAt(cam.ax+cam.lead,cam.ay+cam.lookH,cam.az-cam.ahead); };
+LV.snapCam=()=>{ cam.init=false; };
+
+// ---------------- checkpoints, finish, falls ----------------
+function cpTick(){ const p=Player.pos; LV.cps.forEach((c,i)=>{ if(c.hit) return; if(Math.hypot(p.x-c.x,p.z-c.z)<2.2&&Math.abs(p.y-c.top)<1.2&&Player.grounded){ c.hit=true; LV.cpCur=c; if(c.crate&&!c.crate.broken){ try{ breakCrate(c.crate,true); }catch(_){} } } }); }
+LV.atExit=()=>{ const g=LV.goal; if(!g) return false; const p=Player.pos; return Math.hypot(p.x-g.x,p.z-g.z)<2.4&&Math.abs(p.y-g.top)<1.5; };
+const _ab=window.RR_arenaBlocks; window.RR_arenaBlocks=function(){ if(LV.on) return !LV.atExit(); return _ab?_ab():false; };
+function fallTick(){ const P=Player, p=P.pos; if(P.grounded&&P.standingOn) LV.lastY=p.y;
+  if(!LV.dying&&!P.dead&&!P.grounded&&(p.y<LV.lastY-7.8||p.y<LV.bounds.y0-10)){ LV.dying=true; Game.fallDeath(); } }
+
+// ---------------- hooks into the game ----------------
+const _bl=buildLevel; buildLevel=function(idx){ LV.on=isLV(idx); const r=_bl.apply(this,arguments); try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} if(!LV.on) return r;
+  try{ const keep=LV.keep; if(World.goal&&World.goal.mesh){ keep.add(World.goal.mesh); World.goal.mesh.position.set(LV.goal.x,LV.goal.top,LV.goal.z); World.goal.z=LV.goal.z; }
+    (World.crates||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); (World.collectibles||[]).forEach(c=>c.mesh&&keep.add(c.mesh));
+    World.root.children.slice().forEach(ch=>{ if(!keep.has(ch)&&!(ch.isInstancedMesh&&ch.userData.rr44&&!ch.userData.rr45)) World.root.remove(ch); });
+    World.solids=World.solids.filter(s=>s.lvx||(World.crates||[]).some(c=>c.solid===s));
+    ['decos','bgAnims','hazards','enemies','movers','triggers','killZones','bonusZones'].forEach(k=>{ if(Array.isArray(World[k])) World[k]=World[k].filter(o=>{ const m=o&&(o.mesh||o.m||o.g||o.group); return m&&keep.has(m); }); });
+    World.chase=null; World.sideLimit=1e4;
+    try{ LV.dressAuto&&LV.dressAuto(); }catch(e){ console.warn('[LVX] dress',e); } const key=LV.key; LV.artLoadFn(key,sc=>{ if(LV.on&&LV.key===key) LV.artApply(sc); });
+  }catch(e){ console.warn('[LVX] cleanup',e); }
+  return r; };
+if(window.RR44&&RR44.fixLevel){ const f=RR44.fixLevel; RR44.fixLevel=function(idx){ if(isLV(idx)) return; return f.apply(this,arguments); }; }
+if(window.RR44&&RR44.levelDesign){ const f=RR44.levelDesign; RR44.levelDesign=function(idx){ if(isLV(idx)) return; return f.apply(this,arguments); }; }
+if(typeof startFlyover==='function'){ const f=startFlyover; startFlyover=function(){ if(LV.on) return; return f.apply(this,arguments); }; }
+if(typeof lateralLimit==='function'){ const f=lateralLimit; lateralLimit=function(){ if(LV.on) return 1e4; return f.apply(this,arguments); }; }
+if(typeof hasSupportAt==='function'){ const f=hasSupportAt; hasSupportAt=function(){ if(LV.on) return true; return f.apply(this,arguments); }; }
+const _bcl=buildCampaignLevel; buildCampaignLevel=function(idx,L){ if(L&&L.lvx&&LV.defs[keyOf2(L)]) return LV.build(L); return _bcl.apply(this,arguments); };
+const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); if(LV.on&&Game.state==='play'){ try{ LV.hzTick(dt); cpTick(); fallTick(); }catch(e){ console.warn('[LVX] tick',e); } }
+  if(LV.on&&(Game.state==='play'||Game.state==='complete')) LV.camUpdate(dt); return r; };
+// sideways touch-stick damping workaround (as GB13): the engine damps vel.x when no left/right KEY is held
+const _up=updatePlayer; updatePlayer=function(dt){ if(!LV.on) return _up.apply(this,arguments); const l=Input.left, r=Input.right; if(Math.abs(Input.ax||0)>.18){ Input.left=null; Input.right=null; } const res=_up.apply(this,arguments); Input.left=l; Input.right=r; return res; };
+const _rs=Game.respawn.bind(Game); Game.respawn=function(){ const r=_rs.apply(this,arguments); if(!LV.on) return r;
+  const c=LV.cpCur, st=LV.route[0]; const x=c?c.x:st?st.x:0, z=c?c.z:st?st.z:-2, y=c?c.top:(st?(typeof st.y==='function'?st.y():st.y):0);
+  Player.pos.set(x,y+.05,z); Player.vel.set(0,0,0); LV.lastY=y; LV.dying=false; LV.hzReset(); cam.init=false; LV.zone=null; return r; };
+{ const f=Game.beginLevel; Game.beginLevel=function(){ const r=f.apply(this,arguments); if(LV.on){ const s=LV.route[0]; if(s){ Player.pos.set(s.x,(typeof s.y==='function'?s.y():s.y)+.05,s.z); } LV.lastY=Player.pos.y; cam.init=false; if(LV.defs[LV.key].hint) try{ Game.hint(LV.defs[LV.key].hint); }catch(_){} } return r; }; }
+
+// ---------------- art loading + export ----------------
+LV.artLoadFn=function(key,cb){ if(ART.cache[key]!==undefined){ cb(ART.cache[key]); return; } if(!THREE.GLTFLoader){ cb(null); return; }
+  new THREE.GLTFLoader().load('assets/levels/lv_'+key+'.glb',g=>{ g.scene.traverse(o=>{ if(o.isMesh){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; if(m.map) m.map.anisotropy=4; }); } }); ART.cache[key]=g.scene; cb(g.scene); },undefined,()=>{ ART.cache[key]=null; cb(null); }); };
+LV.artApply=function(sc){ if(!sc||!LV.on) return; ART.cur=sc; LV.fallback.forEach(m=>m.visible=false);
+  const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
+  g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back/.test(o.name+(o.parent&&o.parent.name)); } });
+  LV.reg(g); LV.artOn=true; LV.kitSwaps.forEach(f=>{ try{ f(); }catch(e){ console.warn('[LVX] kit',e); } }); };
+LV.manifest=()=>{ const r=v=>typeof v==='number'?Math.round(v*100)/100:v; const cl=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,r(v)]));
+  return {key:LV.key,theme:LV.L.theme,pieces:LV.pieces.map(cl),walk:LV.walk.map(w=>[w.x0,w.x1,w.z0,w.z1,w.top,w.yTop].map(r)),zones:LV.zones.map(z=>({x0:r(z.x0),x1:r(z.x1),z0:r(z.z0),z1:r(z.z1),y:r(z.y),dir:z.dir})),bounds:cl(LV.bounds),dress:LV.L.dressSpec||null}; };
+LV.saveManifest=async()=>{ const m=LV.manifest(); const res=await fetch('/__save?path=overhaul/tools/blender/data/lv_'+m.key+'.json',{method:'POST',body:JSON.stringify(m)}); return res.status; };
+
+// ---------------- the bot (dev): drives real key events along LV.route ----------------
+LV.bot=(function(){ const held=new Set(); const kd=c=>{ if(held.has(c)) return; held.add(c); window.dispatchEvent(new KeyboardEvent('keydown',{code:c,key:c,bubbles:true})); };
+  const ku=c=>{ if(!held.has(c)) return; held.delete(c); window.dispatchEvent(new KeyboardEvent('keyup',{code:c,key:c,bubbles:true})); }; const rel=()=>[...held].forEach(ku);
+  const S={on:false}; const val=v=>typeof v==='function'?v():v;
+  function step(){ if(!S.on) return; requestAnimationFrame(step); const T=((performance.now()-S.t0)/1000);
+    if(T>S.max){ S.on=false; rel(); S.log.push('TIMEOUT@wp'+S.i); return; }
+    if(Game.state!=='play'){ rel(); if(Game.state==='complete'){ S.on=false; S.done=true; S.time=T; S.log.push('COMPLETE t='+T.toFixed(1)); } if(Game.state==='over'){ S.on=false; S.log.push('GAMEOVER'); } return; }
+    if(Game.lives<S.lives){ S.lives=Game.lives; S.deaths++; S.log.push('DEATH@wp'+S.i+' p='+Player.pos.toArray().map(v=>v.toFixed(1))); S.dead=true; }
+    if(Player.dead){ rel(); return; }
+    if(S.dead){ S.dead=false; let k=0; for(let i=0;i<LV.route.length;i++){ if(LV.route[i].cp&&LV.route[i].cp<=S.cp) k=i+1; } S.i=k; }
+    if(Game.hp<S.hp){ S.hits++; S.log.push('HIT@wp'+S.i); } S.hp=Game.hp;
+    const P=Player.pos, w=LV.route[S.i]; if(!w){ rel(); return; }
+    const wx=val(w.x), wz=val(w.z), top=val(w.y), ex=wx-P.x, ez=wz-P.z, d=Math.hypot(ex,ez);
+    if((Player.grounded&&Math.abs(P.y-top)<.6&&d<(w.r||(w.j?1.1:1.5)))||(w.spring&&d<1.2&&Player.vel.y>8)){ if(w.cp) S.cp=w.cp; S.i++; S.stuck=0; return; }
+    if(w.c&&Player.grounded&&!w.c()){ ['KeyA','KeyD','KeyW','KeyS'].forEach(ku); return; }
+    const sup=(x,z,y)=>World.solids.some(o=>Math.abs(o.c.y+o.h.y-y)<.4&&Math.abs(x-o.c.x)<o.h.x&&Math.abs(z-o.c.z)<o.h.z);
+    const edge=Player.grounded&&d>.8&&!sup(P.x+ex/d*.75,P.z+ez/d*.75,P.y);
+    const foe=[...LV.HZ.walkers,...LV.HZ.guards].find(g=>{ if(g.dead) return false; const gx=g.ax==='x'?g.pos:g.other, gz=g.ax==='z'?g.pos:g.other; const dd=Math.hypot(gx-P.x,gz-P.z); return dd<2.8&&Math.abs(g.top-P.y)<.6&&(ex*(gx-P.x)+ez*(gz-P.z))>0; })||(LV.threats?LV.threats():[]).find(g=>{ const dd=Math.hypot(g.x-P.x,g.z-P.z); return dd<2.6&&dd>.4&&Math.abs(g.top-P.y)<.6; });
+    if((foe||(w.j&&(P.y<top-.3||edge)&&(d<3.6||edge)))&&Player.grounded&&S.jt<=0){ kd('Space'); S.jt=.3; S.dj=w.dj?1:0; }
+    if(S.jt>0){ S.jt-=1/60; if(S.jt<=0) ku('Space'); }
+    if(S.dj===1&&!Player.grounded&&S.jt<=0&&Player.vel.y<3){ kd('Space'); S.jt=.25; S.dj=2; }
+    let dx=ex/(d||1), dz=ez/(d||1); if(d<.3){ dx=0; dz=0; }
+    const want=new Set(); if(dx>.38) want.add('KeyD'); if(dx<-.38) want.add('KeyA'); if(dz<-.38) want.add('KeyW'); if(dz>.38) want.add('KeyS');
+    if(!Player.grounded&&d<.7) want.clear(); if(w.spring&&Player.grounded&&d<.6) want.clear();
+    ['KeyA','KeyD','KeyW','KeyS'].forEach(c=>{ if(want.has(c)) kd(c); else ku(c); });
+    if(S.lp&&Math.hypot(P.x-S.lp.x,P.z-S.lp.z)<.002&&Player.grounded&&d>1.2&&!w.c&&!w.spring){ if(++S.stuck>90&&S.jt<=0){ kd('Space'); S.jt=.3; S.stuck=0; S.log.push('unstick@'+S.i); } } else S.stuck=0;
+    S.lp={x:P.x,z:P.z}; }
+  return { S, run(max){ rel(); Object.assign(S,{on:true,i:0,log:[],deaths:0,hits:0,cp:0,dead:false,done:false,hp:Game.hp,lives:Game.lives,t0:performance.now(),jt:0,dj:0,stuck:0,max:max||300}); requestAnimationFrame(step); }, stop(){ S.on=false; rel(); } }; })();
+})();

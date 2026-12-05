@@ -1,0 +1,117 @@
+/* =====================================================================
+   LVX — the overhaul level engine (one engine for every hand-built level).
+   A level is authored as a sequence of steps with a cursor (B.plat, B.crumble, B.turn, B.fire …). Every step
+   creates colliders, records an art manifest piece (for the Blender level art), a camera zone and a bot waypoint
+   (with a wait-condition for timed hazards), so every level can be played through automatically.
+   Camera: always looking north (-z): paths run east/west (side view) or north (behind view). The stick never remaps.
+   Coordinates: x east, y up, z south.  Dev: LVX.route (bot waypoints), LVX.manifest() (art export), LVX.bot.
+   ===================================================================== */
+(function(){
+const LV={ on:false, defs:{}, key:null, L:null, t:0, route:[], zones:[], pieces:[], walk:[], meshes:[], solids:new Set(), fallback:[], told:{}, lastY:0, dying:false };
+window.LVX=LV;
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+const hsh=(x,y,z)=>{ const h=Math.sin(x*127.1+y*311.7+(z||0)*74.7)*43758.5453; return h-Math.floor(h); };
+function vn(x,y,z){ const xi=Math.floor(x),yi=Math.floor(y),zi=Math.floor(z), s=t=>t*t*(3-2*t), u=s(x-xi),v=s(y-yi),w=s(z-zi), L=(a,b,t)=>a+(b-a)*t, c=(i,j,k)=>hsh(xi+i,yi+j,zi+k);
+  return L(L(L(c(0,0,0),c(1,0,0),u),L(c(0,1,0),c(1,1,0),u),v),L(L(c(0,0,1),c(1,0,1),u),L(c(0,1,1),c(1,1,1),u),v),w); }
+LV.vn=vn; LV.hsh=hsh;
+const TH=1.0;     // collider thickness of a platform
+
+// ---------------- themes (procedural fallback colours; the Blender art replaces these) ----------------
+const THEMES={
+  jungle:{rock:0x9a8a72,cap:0x5f9a2e,deck:0x8a5a32,mech:0xa39d8a,glow:0x5ae8ff,fog:0xbfe3d0},
+  temple:{rock:0xb59c78,cap:0x8aa04a,deck:0xa08a68,mech:0xc9b48a,glow:0xffc24a,fog:0xe8d7b0},
+  factory:{rock:0x5a6470,cap:0x7c8790,deck:0x4a5560,mech:0xd0a030,glow:0xff8a30,fog:0xa8a8b0},
+  sky:{rock:0xd8c8a8,cap:0x7cc04a,deck:0x9a6a3a,mech:0xe8e0d0,glow:0x8ad8ff,fog:0xd8ecff},
+  core:{rock:0x3a3440,cap:0x6a5a70,deck:0x50505a,mech:0x8a8090,glow:0xff5030,fog:0x402830},
+  crystal:{rock:0x4a4f7a,cap:0x7a86c8,deck:0x6ab8d8,mech:0x9aa8e8,glow:0xa0f0ff,fog:0x303860},
+  frost:{rock:0x8aa0b8,cap:0xf0f6ff,deck:0xbfe8ff,mech:0xc8d8e8,glow:0x9ae8ff,fog:0xdce8f4},
+  marsh:{rock:0x5a5a3e,cap:0x5e7a2a,deck:0x5a3e24,mech:0x7a7a5a,glow:0xc8ff60,fog:0x8a9a70},
+  clock:{rock:0x8a6a4a,cap:0xb07a40,deck:0xc8a050,mech:0xb8946a,glow:0xffd070,fog:0xc8a888},
+  citadel:{rock:0x4a4048,cap:0x6e5a5a,deck:0x3a3a40,mech:0x6a6070,glow:0xff4060,fog:0x302830},
+};
+LV.THEMES=THEMES;
+const MATS={};
+function mat(c,o){ const k=c+'|'+JSON.stringify(o||{}); if(MATS[k]) return MATS[k]; const m=new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.88,metalness:0,vertexColors:true},o||{})); m.userData.rr44=true; return MATS[k]=m; }
+const INV=new THREE.MeshBasicMaterial({visible:false});
+function reg(me){ me.userData.lvx=true; me.userData.rr44=true; me.userData.rr44Skinned=true; World.root.add(me); LV.meshes.push(me); return me; }
+function shadeBox(x0,x1,y0,y1,z0,z1,col,cap){ // chamfer-free box with a vertical gradient + cap colour on top (procedural fallback)
+  const g=new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0,1,1,1); g.translate((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);
+  const P=g.attributes.position, N=g.attributes.normal, n=P.count, a=new Float32Array(n*3), cc=new THREE.Color(col), ct=new THREE.Color(cap==null?col:cap);
+  for(let i=0;i<n;i++){ const up=N.getY(i)>.5, y=P.getY(i), k=up?1:(.55+.45*Math.max(0,Math.min(1,(y-y0)/Math.max(.5,y1-y0)))); const c=up?ct:cc; a[i*3]=c.r*k; a[i*3+1]=c.g*k; a[i*3+2]=c.b*k; }
+  g.setAttribute('color',new THREE.BufferAttribute(a,3)); return g; }
+function fbBox(x0,x1,y0,y1,z0,z1,col,cap,o){ const me=new THREE.Mesh(shadeBox(x0,x1,y0,y1,z0,z1,col,cap),mat(0xffffff,o)); me.castShadow=true; me.receiveShadow=true; return me; }
+
+// ---------------- colliders ----------------
+function collider(x0,x1,y0,y1,z0,z1,kind){ const me=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0),INV); me.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2); reg(me);
+  const s=World.addSolid(me,me.position,{x:(x1-x0)/2,y:(y1-y0)/2,z:(z1-z0)/2},kind||'plat',{}); s.gb=true; s.lvx=true; LV.solids.add(s); return {mesh:me,solid:s}; }
+function child(parent,vis){ vis.position.sub(parent.position); parent.add(vis); return vis; }
+function solidOut(s){ const i=World.solids.indexOf(s); if(i>=0) World.solids.splice(i,1); if(Player.standingOn===s){ Player.standingOn=null; Player.grounded=false; } }
+function solidIn(s){ if(World.solids.indexOf(s)<0) World.solids.push(s); }
+LV.collider=collider; LV.reg=reg; LV.child=child; LV.fbBox=fbBox; LV.mat=mat;
+
+// ---------------- per-level Blender art (assets/levels/lv_<key>.glb) ----------------
+const ART={cache:{},want:null};
+LV.ART=ART;
+function artLoad(key,cb){ if(ART.cache[key]!==undefined){ cb(ART.cache[key]); return; } if(!THREE.GLTFLoader){ cb(null); return; }
+  new THREE.GLTFLoader().load('assets/levels/lv_'+key+'.glb',g=>{ g.scene.traverse(o=>{ if(o.isMesh){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; m.metalness=Math.min(m.metalness||0,.3); if(m.map) m.map.anisotropy=4; }); } }); ART.cache[key]=g.scene; cb(g.scene); },undefined,()=>{ ART.cache[key]=null; cb(null); }); }
+function artMesh(name){ const sc=ART.cur; const o=sc&&sc.getObjectByName(name); if(!o) return null; const m=o.isMesh?o:o.children.find(c=>c.isMesh); if(!m) return null;
+  const c=new THREE.Mesh(m.geometry,m.material); c.castShadow=true; c.receiveShadow=true; c.userData.rr44=true; c.userData.rr44Skinned=true; return c; }
+function artApply(sc){ if(!sc||!LV.on) return; ART.cur=sc; LV.fallback.forEach(m=>m.visible=false);
+  const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
+  g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back/.test(o.name+(o.parent&&o.parent.name)); } });
+  reg(g); LV.artOn=true;
+  // swap the moving parts' fallback visuals for the kit pieces
+  LV.kitSwaps.forEach(f=>{ try{ f(); }catch(e){ console.warn('[LVX] kit',e); } }); }
+LV.artMesh=artMesh;
+
+// ---------------- the builder: a cursor that walks the level ----------------
+const DIRS={E:{ax:'x',s:1},W:{ax:'x',s:-1},N:{ax:'z',s:-1}};
+function Builder(L){
+  const B={L, c:{x:0,y:0,z:0,dir:'N',w:4,lat:0}, cur:null, seg:0, last:null, gaps:0};
+  const H=LV.HZ;
+  // world rect from along-range [a,b] (distances from the cursor) and lateral [l0,l1] (offsets from the lane centre)
+  B.rect=(a,b,l0,l1)=>{ const c=B.c, d=DIRS[c.dir]; if(d.ax==='x'){ const xa=c.x+d.s*a, xb=c.x+d.s*b; return {x0:Math.min(xa,xb),x1:Math.max(xa,xb),z0:c.z+l0,z1:c.z+l1}; }
+    const za=c.z+d.s*a, zb=c.z+d.s*b; return {x0:c.x+l0,x1:c.x+l1,z0:Math.min(za,zb),z1:Math.max(za,zb)}; };
+  B.pt=(a,l)=>{ const c=B.c, d=DIRS[c.dir]; return d.ax==='x'?{x:c.x+d.s*a,z:c.z+(l||0)}:{x:c.x+(l||0),z:c.z+d.s*a}; };
+  B.adv=(a)=>{ const p=B.pt(a,0); B.c.x=p.x; B.c.z=p.z; };
+  B.zone=(r,top,extra)=>{ LV.zones.push(Object.assign({x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,y:top,dir:B.c.dir,seg:B.seg,cam:B.camOverride||null},extra||{})); };
+  B.wp=(a,l,y,o)=>{ const p=B.pt(a,l); LV.route.push(Object.assign({x:p.x,z:p.z,y},o||{})); return LV.route[LV.route.length-1]; };
+  B.piece=(p)=>{ p.theme=L.theme; p.seg=B.seg; p.dir=B.c.dir; LV.pieces.push(p); return p; };
+  B.walk=(r,top,yTop)=>LV.walk.push({x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,yTop:yTop||top});
+  B.jumpOpts=(gap,dy)=>({j:(gap>.25||dy>.3)?1:0, dj:(dy>3.0||gap>7.2||(gap>5.2&&dy>1.2))?1:0});
+  // ---- start
+  B.start=(x,y,z,dir,o)=>{ Object.assign(B.c,{x,y,z,dir:dir||'N',w:(o&&o.w)||4}); return B; };
+  B.dir=(d)=>{ B.c.dir=d; B.seg++; return B; };
+  B.cam=(o)=>{ B.camOverride=o; return B; };
+  // ---- a static platform after a gap (kind: 'ground','pad','ledge','stone','deck','metal','ice','root','crystal','cloud','brick')
+  B.plat=(len,o)=>{ o=o||{}; const gap=o.gap||0, dy=o.dy||0, w=o.w||B.c.w, off=o.off||0, kind=o.kind||'ledge';
+    const top=B.c.y+dy, r=B.rect(gap,gap+len,off-w/2,off+w/2);
+    const col=collider(r.x0,r.x1,top-(o.th||TH),top,r.z0,r.z1); if(o.slick) col.solid.slick=true; if(o.conv){ col.solid.data.conv=o.conv[0]; col.solid.data.convAxis=o.conv[1]; }
+    B.walk(r,top); B.zone(r,top,o.zone);
+    const p=B.piece({t:'plat',kind,x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,slick:!!o.slick,depth:o.depth});
+    const T=THEMES[L.theme]||THEMES.jungle, fc=kind==='deck'||kind==='metal'?T.deck:T.rock, cap=kind==='deck'||kind==='metal'?T.deck:o.slick?0x9ad0e8:T.cap;
+    const fb=reg(fbBox(r.x0,r.x1,top-(kind==='deck'?.5:Math.min(3,o.depth||2)),top,r.z0,r.z1,fc,cap,o.slick?{roughness:.25}:null)); LV.fallback.push(fb);
+    if(!o.noWp){ const jo=B.jumpOpts(gap,dy); const land=Math.min(gap+1.3,gap+len/2); B.wp(land,off,top,Object.assign(jo,(o.wait||B.c._nextWait)?{c:o.wait||B.c._nextWait}:{},o.wpo||{}));
+      if(len>3.4&&!o.short) B.wp(gap+len-1.2,off,top,o.wpEnd||{}); }
+    B.c._nextWait=null; if(o.apples!==false&&gap>1.2) B.arcApples(gap,dy,off);
+    B.adv(gap+len); B.c.y=top; B.c.lat=off; B.last={col,r,top,len,kind,p}; return B; };
+  // ---- a turn pad: a square platform; the path leaves it in the new direction
+  B.turn=(nd,o)=>{ o=o||{}; const s=o.size||B.c.w+2, gap=o.gap||0, dy=o.dy||0;
+    // pad centred on the lane, extended s along the travel direction
+    B.plat(s,Object.assign({},o,{gap,dy,w:o.w||s,kind:o.kind||'pad',short:true}));
+    const ctr=B.pt(-s/2,0); B.c.x=ctr.x; B.c.z=ctr.z; B.dir(nd); B.adv(s/2); B.c.lat=0;
+    B.wp(-1.4,0,B.c.y); return B; };
+  // ---- arcs of pickups over a jump (they teach the jump)
+  B.arcApples=(gap,dy,off)=>{ const n=Math.max(1,Math.round(gap/2.2)); for(let i=1;i<=n;i++){ const t=i/(n+1), a=gap*t, h=B.c.y+dy*t+2.2*Math.sin(Math.PI*t)+.6; const p=B.pt(a,off||0); placeLumen({x:p.x,d:-p.z,y:h}); } };
+  B.apples=(n,o)=>{ o=o||{}; const r=B.last.r, top=B.last.top, len=B.last.len; for(let i=0;i<n;i++){ const a=-len+len*(i+.5)/n; const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:top+1.1+(o.h||0)}); } return B; };
+  B.crate=(type,a,o)=>{ o=o||{}; const p=B.pt(a==null?-B.last.len/2:a,(o.off!=null?o.off:B.c.lat)); elevCrate(type,p.x,-p.z,(o.y!=null?o.y:B.last.top)+(o.stack||0)*1.6); return B; };
+  B.relic=(a,o)=>{ o=o||{}; const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:(o.y!=null?o.y:B.last.top)+1.4,kind:'relic'}); return B; };
+  // ---- checkpoint on the current platform
+  B.cp=(a)=>{ const p=B.pt(a==null?-Math.min(2,B.last.len/2):a,B.c.lat); const c={x:p.x,z:p.z,top:B.last.top,crate:elevCrate('checkpoint',p.x,-p.z,B.last.top)}; LV.cps.push(c); LV.route[LV.route.length-1].cp=LV.cps.length; return B; };
+  B.goal=(a)=>{ const p=B.pt(a==null?-B.last.len/2:a,B.c.lat); LV.goal={x:p.x,z:p.z,top:B.last.top,r:B.last.r}; B.wp(a==null?-B.last.len/2:a,B.c.lat,B.last.top); return B; };
+  // ---- side branch: build an optional bit (secret alcove, upper route) with a copy of the cursor; it is not on the bot route
+  B.branch=(fn)=>{ const save=JSON.parse(JSON.stringify(B.c)), rl=LV.route.length, seg=B.seg, last=B.last; fn(B); LV.route.length=rl; Object.assign(B.c,save); B.seg=seg; B.last=last; return B; };
+  return B; }
+LV.Builder=Builder;
+LV.DIRS=DIRS; LV.TH=TH; LV.solidOut=solidOut; LV.solidIn=solidIn;
+})();

@@ -2,7 +2,7 @@
 // intro: one log on flat ground (jump it) / develop: logs on a rising slope, lilies that sink if you wait /
 // twist: lilies + a log raft (mover) with a frog hopping on the bank / conclude: canopy decks, a barrel, then the goal dock.
 LVX.level('1-2',{name:'1-2 Rolling River',sub:'Jump the logs, don\'t linger on the lilies',theme:'jungle',sky:['#80d8ff','#c6eb9a'],fog:0xb4df94,fogN:70,fogF:200,amb:.76},{
-  theme:'jungle', hint:'1-2 Rolling River — jump the rolling logs and keep moving on the lily pads!',
+  theme:'jungle', mood:{hor:0xffd8a0,sun:0xffc070,tint:0xffd090,light:1.0}, hint:'1-2 Rolling River — jump the rolling logs and keep moving on the lily pads!',
   build(B){
     // ---- A: the bank, the first lilies
     B.start(0,0,-2,'N',{w:6});

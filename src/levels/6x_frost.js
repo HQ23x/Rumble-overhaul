@@ -69,7 +69,7 @@ LVX.level('6-2',{name:'6-2 Frozen Falls',sub:'Mind the icicles',theme:'frost',sk
 // intro: a single big snowball on a wide slope / develop: snowballs in pairs, springs / twist: snowballs on ice /
 // conclude: the bridge off the ridge.
 LVX.level('6-3',{name:'6-3 Avalanche Ridge',sub:'Run before the mountain does',theme:'frost',sky:['#9ac8f0','#ffffff'],fog:0xe0ecf8,fogN:60,fogF:210,amb:.84},{
-  theme:'frost', hint:'6-3 Avalanche Ridge — jump the snowballs, or spin to smash them!',
+  theme:'frost', mood:{top:0x8a9ab0,hor:0xd8e0ea,fog:0xc8d2de,light:.8,tint:0xe0e8ff}, hint:'6-3 Avalanche Ridge — jump the snowballs, or spin to smash them!',
   build(B){
     B.start(0,0,-2,'N',{w:6});
     B.plat(18,{kind:'pad',w:7}); B.roller(-16,-1,{look:'snow',r:1.1,period:3.6,spd:6.5}); B.apples(5);

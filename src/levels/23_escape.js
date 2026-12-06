@@ -2,7 +2,7 @@
 // intro: one sand island (don't stop) / develop: boulders down a slope, sand + crushers / twist: sand under rolling boulders /
 // conclude: the desert gate.
 LVX.level('2-3',{name:'2-3 Relic Escape',sub:'The sand swallows the slow',theme:'temple',sky:['#ffd08a','#e07a4a'],fog:0xe8b07a,fogN:70,fogF:210,amb:.66},{
-  theme:'temple', hint:'2-3 Relic Escape — sand sinks under you and boulders roll down the dunes. Don\'t stop!',
+  theme:'temple', mood:{top:0x3a2a6a,hor:0xff8a4a,sun:0xff6a30,tint:0xff9050,fog:0xc87050,light:.85}, hint:'2-3 Relic Escape — sand sinks under you and boulders roll down the dunes. Don\'t stop!',
   build(B){
     // ---- A: out of the temple door (east, side view)
     B.start(0,0,-2,'E',{w:6});

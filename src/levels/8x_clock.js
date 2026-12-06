@@ -66,7 +66,7 @@ LVX.level('8-2',{name:'8-2 Gear Tower',sub:'Ride the wheels to the top',theme:'c
 
 // 8-3 Neon Clockworks — signature: everything moves to the CLOCK: blinking neon platforms, pendulums and timed switches.
 LVX.level('8-3',{name:'8-3 Neon Clockworks',sub:'Keep time with the city',theme:'clock',sky:['#3a2a5a','#ff7ab0'],fog:0x5a3a6a,fogN:50,fogF:190,amb:.6},{
-  theme:'clock', hint:'8-3 Neon Clockworks — everything ticks in time. Watch the rhythm, then go!',
+  theme:'clock', mood:{top:0x120a2a,hor:0x6a2a7a,bot:0x2a1238,sun:0xff7ad0,stars:1,fog:0x3a1a4a,light:.55,tint:0xb08aff,amb:0x6a4aa0}, hint:'8-3 Neon Clockworks — everything ticks in time. Watch the rhythm, then go!',
   build(B){
     const NE=0xff5ad0;
     B.start(0,0,-2,'E',{w:6});

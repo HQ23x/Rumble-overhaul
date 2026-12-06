@@ -165,6 +165,14 @@ LV.setDark=function(on){ if(LV.darkLight){ LV.darkLight.parent&&LV.darkLight.par
   if(LV.darkSaved){ LV.darkSaved.forEach(([l,i])=>l.intensity=i); LV.darkSaved=null; }
   if(!on) return; LV.darkSaved=[]; scene.traverse(o=>{ if(o.isLight&&!o.userData.lvxLamp){ LV.darkSaved.push([o,o.intensity]); o.intensity*=o.isAmbientLight||o.isHemisphereLight?.32:.22; } });
   const l=new THREE.PointLight(0xffe0a0,2.4,22,1.6); l.userData.lvxLamp=true; scene.add(l); LV.darkLight=l; };
+// per-level mood: {top,hor,bot,sun (sky colours), fog, light (multiplier), tint (hex for the key lights), stars (0..1), exp}
+LV.setMood=function(m){ const S=LV.moodSaved; if(S){ S.lights.forEach(([l,i,c])=>{ l.intensity=i; l.color.setHex(c); }); S.sky.forEach(([u,k,v])=>{ if(u[k].value.isColor) u[k].value.copy(v); else u[k].value=v; }); if(S.fog&&scene.fog) scene.fog.color.copy(S.fog); if(S.bg&&scene.background&&scene.background.isColor) scene.background.copy(S.bg); if(S.exp!=null) renderer.toneMappingExposure=S.exp; LV.moodSaved=null; }
+  if(!m) return; const N={lights:[],sky:[],fog:scene.fog?scene.fog.color.clone():null,bg:scene.background&&scene.background.isColor?scene.background.clone():null,exp:renderer.toneMappingExposure}; LV.moodSaved=N;
+  scene.traverse(o=>{ if(o.isLight&&!o.userData.lvxLamp){ N.lights.push([o,o.intensity,o.color.getHex()]); o.intensity*=(m.light||1); if(m.tint&&o.isDirectionalLight) o.color.lerp(new THREE.Color(m.tint),.7); if(m.amb&&(o.isHemisphereLight||o.isAmbientLight)) o.color.setHex(m.amb); } });
+  const env=scene.getObjectByName('RR44_ENVIRONMENT'); env&&env.traverse(o=>{ const u=o.material&&o.material.uniforms; if(!u||!u.top||!u.hor) return;
+    const set=(k,v)=>{ if(v==null||!u[k]) return; const cur=u[k].value; N.sky.push([u,k,cur&&cur.isColor?cur.clone():cur]); if(cur&&cur.isColor) cur.setHex(v); else u[k].value=v; };
+    set('top',m.top); set('hor',m.hor); set('bot',m.bot); set('sunC',m.sun); set('stars',m.stars); });
+  if(m.fog!=null&&scene.fog) scene.fog.color.setHex(m.fog); if(m.fog!=null&&scene.background&&scene.background.isColor) scene.background.setHex(m.fog); if(m.exp) renderer.toneMappingExposure=m.exp; };
 })();
 // ---------------- conveyor belts: B.belt(len,{spd, way:'with'|'against'|'left'|'right'}) = a platform that carries you ----------------
 (function(){ const LV=window.LVX; let TEX=null;

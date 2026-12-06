@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-08b';
+window.ASSET_VER='2026-12-08c';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -18033,6 +18033,14 @@ LV.setDark=function(on){ if(LV.darkLight){ LV.darkLight.parent&&LV.darkLight.par
   if(LV.darkSaved){ LV.darkSaved.forEach(([l,i])=>l.intensity=i); LV.darkSaved=null; }
   if(!on) return; LV.darkSaved=[]; scene.traverse(o=>{ if(o.isLight&&!o.userData.lvxLamp){ LV.darkSaved.push([o,o.intensity]); o.intensity*=o.isAmbientLight||o.isHemisphereLight?.32:.22; } });
   const l=new THREE.PointLight(0xffe0a0,2.4,22,1.6); l.userData.lvxLamp=true; scene.add(l); LV.darkLight=l; };
+// per-level mood: {top,hor,bot,sun (sky colours), fog, light (multiplier), tint (hex for the key lights), stars (0..1), exp}
+LV.setMood=function(m){ const S=LV.moodSaved; if(S){ S.lights.forEach(([l,i,c])=>{ l.intensity=i; l.color.setHex(c); }); S.sky.forEach(([u,k,v])=>{ if(u[k].value.isColor) u[k].value.copy(v); else u[k].value=v; }); if(S.fog&&scene.fog) scene.fog.color.copy(S.fog); if(S.bg&&scene.background&&scene.background.isColor) scene.background.copy(S.bg); if(S.exp!=null) renderer.toneMappingExposure=S.exp; LV.moodSaved=null; }
+  if(!m) return; const N={lights:[],sky:[],fog:scene.fog?scene.fog.color.clone():null,bg:scene.background&&scene.background.isColor?scene.background.clone():null,exp:renderer.toneMappingExposure}; LV.moodSaved=N;
+  scene.traverse(o=>{ if(o.isLight&&!o.userData.lvxLamp){ N.lights.push([o,o.intensity,o.color.getHex()]); o.intensity*=(m.light||1); if(m.tint&&o.isDirectionalLight) o.color.lerp(new THREE.Color(m.tint),.7); if(m.amb&&(o.isHemisphereLight||o.isAmbientLight)) o.color.setHex(m.amb); } });
+  const env=scene.getObjectByName('RR44_ENVIRONMENT'); env&&env.traverse(o=>{ const u=o.material&&o.material.uniforms; if(!u||!u.top||!u.hor) return;
+    const set=(k,v)=>{ if(v==null||!u[k]) return; const cur=u[k].value; N.sky.push([u,k,cur&&cur.isColor?cur.clone():cur]); if(cur&&cur.isColor) cur.setHex(v); else u[k].value=v; };
+    set('top',m.top); set('hor',m.hor); set('bot',m.bot); set('sunC',m.sun); set('stars',m.stars); });
+  if(m.fog!=null&&scene.fog) scene.fog.color.setHex(m.fog); if(m.fog!=null&&scene.background&&scene.background.isColor) scene.background.setHex(m.fog); if(m.exp) renderer.toneMappingExposure=m.exp; };
 })();
 // ---------------- conveyor belts: B.belt(len,{spd, way:'with'|'against'|'left'|'right'}) = a platform that carries you ----------------
 (function(){ const LV=window.LVX; let TEX=null;
@@ -18169,7 +18177,7 @@ function fallTick(){ const P=Player, p=P.pos; if(P.grounded&&P.standingOn) LV.la
 const _bl=buildLevel; buildLevel=function(idx){ LV.on=isLV(idx);
   // the old RR45 corridor plan (darts, pistons, clouds, beats, lava, dark, padSink, arena lock-ins…) must not touch LVX levels
   const PL=(window.RR44&&RR44.x45&&RR44.x45.PLAN)||null, pk=LV.on&&L0(idx)?keyOf2(L0(idx)):null, saved=PL&&pk?PL[pk]:undefined; if(PL&&pk) PL[pk]={};
-  let r; try{ r=_bl.apply(this,arguments); } finally { if(PL&&pk){ if(saved===undefined) delete PL[pk]; else PL[pk]=saved; } } try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} if(!LV.on) return r;
+  let r; try{ r=_bl.apply(this,arguments); } finally { if(PL&&pk){ if(saved===undefined) delete PL[pk]; else PL[pk]=saved; } } try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} try{ (LV.envHidden||[]).forEach(o=>o.visible=true); LV.envHidden=[]; if(LV.on){ const env=scene.getObjectByName('RR44_ENVIRONMENT'); env&&env.children.forEach(o=>{ if(o.isMesh&&o.visible&&o.material&&o.material.type==='MeshStandardMaterial'){ o.visible=false; LV.envHidden.push(o); } }); } }catch(e){} // the corridor terrain (dunes/ridges along x=0) cuts into LVX levels; LVX art has its own floor + backdrop try{ LV.setMood&&LV.setMood(LV.on?(LV.defs[LV.key]||{}).mood:null); }catch(e){ console.warn("[LVX] mood",e); } if(!LV.on) return r;
   try{ const keep=LV.keep; if(World.goal&&World.goal.mesh){ keep.add(World.goal.mesh); World.goal.mesh.position.set(LV.goal.x,LV.goal.top,LV.goal.z); World.goal.z=LV.goal.z; }
     (World.crates||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); (World.collectibles||[]).forEach(c=>c.mesh&&keep.add(c.mesh));
     World.root.children.slice().forEach(ch=>{ if(!keep.has(ch)&&!(ch.isInstancedMesh&&ch.userData.rr44&&!ch.userData.rr45)) World.root.remove(ch); });
@@ -18317,7 +18325,7 @@ LVX.level('1-1',{name:'1-1 Canopy Steps',sub:'Bounce up to the treetops',theme:'
 // intro: one log on flat ground (jump it) / develop: logs on a rising slope, lilies that sink if you wait /
 // twist: lilies + a log raft (mover) with a frog hopping on the bank / conclude: canopy decks, a barrel, then the goal dock.
 LVX.level('1-2',{name:'1-2 Rolling River',sub:'Jump the logs, don\'t linger on the lilies',theme:'jungle',sky:['#80d8ff','#c6eb9a'],fog:0xb4df94,fogN:70,fogF:200,amb:.76},{
-  theme:'jungle', hint:'1-2 Rolling River — jump the rolling logs and keep moving on the lily pads!',
+  theme:'jungle', mood:{hor:0xffd8a0,sun:0xffc070,tint:0xffd090,light:1.0}, hint:'1-2 Rolling River — jump the rolling logs and keep moving on the lily pads!',
   build(B){
     // ---- A: the bank, the first lilies
     B.start(0,0,-2,'N',{w:6});
@@ -18469,7 +18477,7 @@ LVX.level('2-2',{name:'2-2 Falling Hall',sub:'Keep moving, the floor will not wa
 // intro: one sand island (don't stop) / develop: boulders down a slope, sand + crushers / twist: sand under rolling boulders /
 // conclude: the desert gate.
 LVX.level('2-3',{name:'2-3 Relic Escape',sub:'The sand swallows the slow',theme:'temple',sky:['#ffd08a','#e07a4a'],fog:0xe8b07a,fogN:70,fogF:210,amb:.66},{
-  theme:'temple', hint:'2-3 Relic Escape — sand sinks under you and boulders roll down the dunes. Don\'t stop!',
+  theme:'temple', mood:{top:0x3a2a6a,hor:0xff8a4a,sun:0xff6a30,tint:0xff9050,fog:0xc87050,light:.85}, hint:'2-3 Relic Escape — sand sinks under you and boulders roll down the dunes. Don\'t stop!',
   build(B){
     // ---- A: out of the temple door (east, side view)
     B.start(0,0,-2,'E',{w:6});
@@ -18605,7 +18613,7 @@ LVX.level('3-2',{name:'3-2 Furnace Floor',sub:'Ride the steam, dodge the flames'
 // intro: two blinking platforms over a safe floor / develop: blinking platforms in a rhythm, rivets falling on the walkway /
 // twist: blinking platforms + presses + a drone / conclude: the scrap bridge collapses behind you.
 LVX.level('3-3',{name:'3-3 Scrapline Gauntlet',sub:'Count the beat, cross on the blink',theme:'factory',sky:['#8a9ab0','#2a3040'],fog:0x7a8494,fogN:55,fogF:180,amb:.58},{
-  theme:'factory', hint:'3-3 Scrapline Gauntlet — the blue platforms blink. Jump when they light up!',
+  theme:'factory', mood:{top:0x2a2030,hor:0xc86a3a,sun:0xff8a50,fog:0x5a3a30,light:.75,tint:0xff8a50}, hint:'3-3 Scrapline Gauntlet — the blue platforms blink. Jump when they light up!',
   build(B){
     // ---- A: the scrap yard (east)
     B.start(0,0,-2,'E',{w:6});
@@ -18697,7 +18705,7 @@ LVX.level('4-1',{name:'4-1 Skybridge Rise',sub:'Ride the wind to the top',theme:
 // intro: one diving bird over a wide island / develop: birds over gaps, blinking storm clouds / twist: a collapsing bridge with a
 // bird above it / conclude: the relic altar.
 LVX.level('4-2',{name:'4-2 Storm Relic Run',sub:'Dodge the dive, outrun the bridge',theme:'sky',sky:['#5a6a8a','#c8d0e0'],fog:0x9aa6c0,fogN:60,fogF:200,amb:.7},{
-  theme:'sky', hint:'4-2 Storm Relic Run — birds dive when you pass under them. Keep moving, or stomp them!',
+  theme:'sky', mood:{top:0x3a4458,hor:0x8a94a8,bot:0x5a6478,sun:0xd0d8e8,fog:0x8a94a8,light:.72,tint:0xc0c8e0}, hint:'4-2 Storm Relic Run — birds dive when you pass under them. Keep moving, or stomp them!',
   build(B){
     // ---- A: east, side view across the islands
     B.start(0,0,-2,'E',{w:6});
@@ -18991,7 +18999,7 @@ LVX.level('6-2',{name:'6-2 Frozen Falls',sub:'Mind the icicles',theme:'frost',sk
 // intro: a single big snowball on a wide slope / develop: snowballs in pairs, springs / twist: snowballs on ice /
 // conclude: the bridge off the ridge.
 LVX.level('6-3',{name:'6-3 Avalanche Ridge',sub:'Run before the mountain does',theme:'frost',sky:['#9ac8f0','#ffffff'],fog:0xe0ecf8,fogN:60,fogF:210,amb:.84},{
-  theme:'frost', hint:'6-3 Avalanche Ridge — jump the snowballs, or spin to smash them!',
+  theme:'frost', mood:{top:0x8a9ab0,hor:0xd8e0ea,fog:0xc8d2de,light:.8,tint:0xe0e8ff}, hint:'6-3 Avalanche Ridge — jump the snowballs, or spin to smash them!',
   build(B){
     B.start(0,0,-2,'N',{w:6});
     B.plat(18,{kind:'pad',w:7}); B.roller(-16,-1,{look:'snow',r:1.1,period:3.6,spd:6.5}); B.apples(5);
@@ -19192,7 +19200,7 @@ LVX.level('8-2',{name:'8-2 Gear Tower',sub:'Ride the wheels to the top',theme:'c
 
 // 8-3 Neon Clockworks — signature: everything moves to the CLOCK: blinking neon platforms, pendulums and timed switches.
 LVX.level('8-3',{name:'8-3 Neon Clockworks',sub:'Keep time with the city',theme:'clock',sky:['#3a2a5a','#ff7ab0'],fog:0x5a3a6a,fogN:50,fogF:190,amb:.6},{
-  theme:'clock', hint:'8-3 Neon Clockworks — everything ticks in time. Watch the rhythm, then go!',
+  theme:'clock', mood:{top:0x120a2a,hor:0x6a2a7a,bot:0x2a1238,sun:0xff7ad0,stars:1,fog:0x3a1a4a,light:.55,tint:0xb08aff,amb:0x6a4aa0}, hint:'8-3 Neon Clockworks — everything ticks in time. Watch the rhythm, then go!',
   build(B){
     const NE=0xff5ad0;
     B.start(0,0,-2,'E',{w:6});

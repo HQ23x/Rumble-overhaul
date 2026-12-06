@@ -2,7 +2,7 @@
 // intro: two blinking platforms over a safe floor / develop: blinking platforms in a rhythm, rivets falling on the walkway /
 // twist: blinking platforms + presses + a drone / conclude: the scrap bridge collapses behind you.
 LVX.level('3-3',{name:'3-3 Scrapline Gauntlet',sub:'Count the beat, cross on the blink',theme:'factory',sky:['#8a9ab0','#2a3040'],fog:0x7a8494,fogN:55,fogF:180,amb:.58},{
-  theme:'factory', hint:'3-3 Scrapline Gauntlet — the blue platforms blink. Jump when they light up!',
+  theme:'factory', mood:{top:0x2a2030,hor:0xc86a3a,sun:0xff8a50,fog:0x5a3a30,light:.75,tint:0xff8a50}, hint:'3-3 Scrapline Gauntlet — the blue platforms blink. Jump when they light up!',
   build(B){
     // ---- A: the scrap yard (east)
     B.start(0,0,-2,'E',{w:6});

@@ -2,7 +2,7 @@
 // intro: one diving bird over a wide island / develop: birds over gaps, blinking storm clouds / twist: a collapsing bridge with a
 // bird above it / conclude: the relic altar.
 LVX.level('4-2',{name:'4-2 Storm Relic Run',sub:'Dodge the dive, outrun the bridge',theme:'sky',sky:['#5a6a8a','#c8d0e0'],fog:0x9aa6c0,fogN:60,fogF:200,amb:.7},{
-  theme:'sky', hint:'4-2 Storm Relic Run — birds dive when you pass under them. Keep moving, or stomp them!',
+  theme:'sky', mood:{top:0x3a4458,hor:0x8a94a8,bot:0x5a6478,sun:0xd0d8e8,fog:0x8a94a8,light:.72,tint:0xc0c8e0}, hint:'4-2 Storm Relic Run — birds dive when you pass under them. Keep moving, or stomp them!',
   build(B){
     // ---- A: east, side view across the islands
     B.start(0,0,-2,'E',{w:6});

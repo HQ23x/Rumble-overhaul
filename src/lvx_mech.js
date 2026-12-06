@@ -58,10 +58,10 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     HZ.retract.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,slot:ax+s});
     wpLand(m,o,{c:()=>h.out&&h.u<2.6-1.1}); finish(m,col,'retract',o); return B; };
   // ---- bounce pad on the current platform: launches up to the next platform (dy up to ~7)
-  B.spring=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top; const g=new THREE.Group();
-    const base=new THREE.Mesh(new THREE.CylinderGeometry(.75,.85,.3,16),LV.mat(0x5a4a3a,{vertexColors:false})); base.position.set(p.x,top+.15,p.z); g.add(base);
-    const cap=new THREE.Mesh(new THREE.CylinderGeometry(.7,.7,.18,16),glowMat(T().glow)); cap.position.set(p.x,top+.38,p.z); g.add(cap); reg(g);
-    HZ.springs.push({x:p.x,z:p.z,top,cap,pow:o.pow||19,t:0}); B.piece({t:'spring',x:p.x,z:p.z,top});
+  B.spring=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top; const g=new THREE.Group(); const R=Math.max(.85,Math.min(1.4,(B.c.w||3)/2-.15)), K=R/.85; /* big pads: up to 2.8 m across */
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(.75*K,R,.3,20),LV.mat(0x5a4a3a,{vertexColors:false})); base.position.set(p.x,top+.15,p.z); g.add(base);
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(.7*K,.7*K,.18,20),glowMat(T().glow)); cap.position.set(p.x,top+.38,p.z); g.add(cap); reg(g);
+    HZ.springs.push({x:p.x,z:p.z,top,cap,R,K,pow:o.pow||19,t:0}); B.piece({t:'spring',x:p.x,z:p.z,top});
     B.launchw(B.wpAt(a,B.c.lat,top,{r:.5,spring:1})); return B; };
   // ---- fire jet on the current platform (2.8 s cycle: on 1.1 s, warning .45 s)
   B.fire=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top, w=B.c.w; const ph=o.phase||0;
@@ -152,7 +152,7 @@ LV.hzTick=function(dt){ LV.t+=dt; const t=LV.t, P=Player, p=P.pos;
     r.mesh.position[r.ax]=r.home[r.ax]+r.off; r.solid.c[r.ax]=r.home[r.ax]+r.off; const o2=r.ax==='z'?'x':'z'; r.mesh.position[o2]=r.home[o2]+((u>2.1&&u<2.6)?Math.sin(t*70)*.06:0);
     if(P.standingOn===r.solid&&d) p[r.ax]+=d; r.out=Math.abs(r.off)<.3; r.u=u; }
   for(const s of HZ.springs){ s.t=Math.max(0,s.t-dt); s.cap.position.y=s.top+.38-(s.t>0?.15:0);
-    if(P.grounded&&Math.abs(p.x-s.x)<.85&&Math.abs(p.z-s.z)<.85&&Math.abs(p.y-s.top)<.3){ P.vel.y=s.pow; P.grounded=false; s.t=.25; try{ Audio2.bounce(); }catch(_){} } }
+    if(P.grounded&&Math.hypot(p.x-s.x,p.z-s.z)<(s.R||.85)+.15&&Math.abs(p.y-s.top)<.3){ P.vel.y=s.pow; P.grounded=false; s.t=.25; try{ Audio2.bounce(); }catch(_){} } }
   for(const f of HZ.fire){ const u=per(t,f.ph,2.8), on=u<1.1, warn=u>2.8-.45; f.on=on;
     if(!f.art&&window.skinFire&&window.FIRE&&FIRE.ready){ try{ skinFire(f); f.art=!!f.rrFire; if(f.art){ f.vent.visible=false; f.fl.visible=false; } }catch(_){ f.art=false; } }
     if(f.art){ f.flame.visible=on; f.mixer&&f.mixer.update(dt); f.pmixer&&f.pmixer.update(dt); if(f.p0==null) f.p0=f.pilot.scale.x; f.pilot.scale.setScalar(f.p0*(warn?2.2:1)); f.light.intensity=on?3.2:warn?1.2:.4; }

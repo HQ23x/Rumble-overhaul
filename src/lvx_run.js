@@ -83,6 +83,25 @@ const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,argume
   if(LV.on&&(Game.state==='play'||Game.state==='complete')) LV.camUpdate(dt); return r; };
 // sideways touch-stick damping workaround (as GB13): the engine damps vel.x when no left/right KEY is held
 const _up=updatePlayer; updatePlayer=function(dt){ if(!LV.on) return _up.apply(this,arguments); const l=Input.left, r=Input.right; if(Math.abs(Input.ax||0)>.18){ Input.left=null; Input.right=null; } const res=_up.apply(this,arguments); Input.left=l; Input.right=r; return res; };
+/* edge guard (owner: "make it more difficult to fall off"): on LVX levels walking/running off a ledge into a deadly drop is blocked,
+   you slide along the edge instead. Jumps, conveyors, crumbling/blinking/sinking tiles and drops onto a platform <= 7.6 m below are not touched.
+   Landing grace is wider too (RR_LEDGE: a jump that lands with the centre up to .34 m past an edge still lands). */
+LV.edgeGuard=true;
+LV.supportBelow=(x,z,top,depth,skip)=>{ for(const s of World.solids){ if(s===skip) continue; if(s.kind!=="plat"&&s.kind!=="crate"&&s.kind!=="falling") continue; const t=s.c.y+s.h.y; if(t>top+.05||t<top-depth) continue;
+  if(Math.abs(x-s.c.x)<=s.h.x+.2&&Math.abs(z-s.c.z)<=s.h.z+.2) return true; } return false; };
+{ const _ug=updatePlayer; updatePlayer=function(dt){ if(!LV.on) return _ug.apply(this,arguments);
+  const P=Player, g0=P.grounded, st=P.standingOn, x0=P.pos.x, z0=P.pos.z, y0=P.pos.y, gy=P.groundY; window.RR_LEDGE=.34;
+  let res; try{ res=_ug.apply(this,arguments); } finally { window.RR_LEDGE=0; }
+  if(!LV.edgeGuard||!g0||!st||P.grounded||P.dead||LV.dying||P.vel.y>.01||(st.data&&st.data.conv)||st.slick===2||!World.solids.includes(st)) return res;
+  const top=st.c.y+st.h.y; if(Math.abs(top-(gy!=null?gy:y0))>.3) return res;            /* the tile dropped/sank: let him fall */
+  if(LV.supportBelow(P.pos.x+P.vel.x*.12,P.pos.z+P.vel.z*.12,top,7.6,st)) return res;                                 /* a platform below catches him: allowed */
+  const on=(x,z,g)=>Math.abs(x-st.c.x)<=st.h.x+(g||.33)&&Math.abs(z-st.c.z)<=st.h.z+(g||.33);
+  if(!on(x0,z0,.5)) return res;                                                               /* the tile moved away (retract): fall */
+  const ax=on(P.pos.x,z0), az=on(x0,P.pos.z); let nx=x0, nz=z0;
+  if(ax&&az){ if(Math.abs(P.pos.x-x0)>Math.abs(P.pos.z-z0)) nx=P.pos.x; else nz=P.pos.z; } else if(ax) nx=P.pos.x; else if(az) nz=P.pos.z;
+  if(nx===x0) P.vel.x=0; if(nz===z0) P.vel.z=0;
+  P.pos.set(nx,top,nz); P.vel.y=0; P.grounded=true; P.standingOn=st; P.groundY=top; P.coyoteTimer=0; P.group.position.copy(P.pos);
+  return res; }; }
 const _rs=Game.respawn.bind(Game); Game.respawn=function(){ const r=_rs.apply(this,arguments); if(!LV.on) return r;
   const c=LV.cpCur, st=LV.route[0]; const x=c?c.x:st?st.x:0, z=c?c.z:st?st.z:-2, y=c?c.top:(st?(typeof st.y==='function'?st.y():st.y):0);
   Player.pos.set(x,y+.05,z); Player.vel.set(0,0,0); LV.lastY=y; LV.dying=false; LV.hzReset(); cam.init=false; LV.zone=null;

@@ -20,7 +20,7 @@
   LV.dressObs=function(){ if(!KIT.ready||!LV.on) return; const th=(LV.L&&LV.L.theme)||'jungle';
     const soft=/jungle|marsh|crystal/.test(th), heavy=/factory|clock|core|citadel/.test(th);
     HZ.springs.forEach(s=>{ const base=s.cap.parent&&s.cap.parent.children[0]; const k=soft?'Mush':'Pad';
-      if(base&&base!==s.cap&&wrap(base,'O_SpringBase_'+k)) hide(base); if(wrap(s.cap,'O_SpringCap_'+k)) hide(s.cap); });
+      const sc=c=>c.scale.multiplyScalar(s.K||1); if(base&&base!==s.cap&&wrap(base,'O_SpringBase_'+k,sc)) hide(base); if(wrap(s.cap,'O_SpringCap_'+k,sc)) hide(s.cap); });
     HZ.buttons.forEach(b=>{ const base=b.cap.parent&&b.cap.parent.children[0]; if(base&&base!==b.cap&&wrap(base,'O_ButtonBase')) hide(base); });
     HZ.fire.forEach(h=>{ if(h.vent&&wrap(h.mesh,'O_Vent')) hide(h.vent);
       if(h.fl&&!h.fl.userData.lvCore){ h.fl.userData.lvCore=true; const core=new THREE.Mesh(new THREE.ConeGeometry(.28,2.6,10,1,true),new THREE.MeshBasicMaterial({color:0xfff0a0,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false})); core.material.userData.rr44=true; core.position.y=-.35; h.fl.add(core); } });

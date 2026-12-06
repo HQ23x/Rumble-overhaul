@@ -90,13 +90,8 @@ const _rs=Game.respawn.bind(Game); Game.respawn=function(){ const r=_rs.apply(th
 { const f=Game.beginLevel; Game.beginLevel=function(){ const r=f.apply(this,arguments); if(LV.on){ const s=LV.route[0]; if(s){ Player.pos.set(s.x,(typeof s.y==='function'?s.y():s.y)+.05,s.z); } LV.lastY=Player.pos.y; cam.init=false; if(LV.defs[LV.key].hint) try{ Game.hint(LV.defs[LV.key].hint); }catch(_){} } return r; }; }
 
 // ---------------- art loading + export ----------------
-LV.artLoadFn=function(key,cb){ if(ART.cache[key]!==undefined){ cb(ART.cache[key]); return; } if(!THREE.GLTFLoader){ cb(null); return; }
-  new THREE.GLTFLoader().load('assets/levels/lv_'+key+'.glb',g=>{ g.scene.traverse(o=>{ if(o.isMesh){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; if(m.map) m.map.anisotropy=4; }); } }); ART.cache[key]=g.scene; cb(g.scene); },undefined,()=>{ ART.cache[key]=null; cb(null); }); };
-LV.artApply=function(sc){ if(!sc||!LV.on) return; ART.cur=sc; LV.fallback.forEach(m=>m.visible=false);
-  const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit','LV_Glow'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
-  g.traverse(o=>{ if(o.isMesh&&/LV_Glow/.test(o.name+(o.parent?o.parent.name:''))){ const m=new THREE.MeshBasicMaterial({vertexColors:true}); m.userData.rr44=true; o.material=m; o.castShadow=false; } });
-  g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back/.test(o.name+(o.parent&&o.parent.name)); } });
-  LV.reg(g); LV.artOn=true; LV.kitSwaps.forEach(f=>{ try{ f(); }catch(e){ console.warn('[LVX] kit',e); } }); };
+LV.artLoadFn=(key,cb)=>LV.artLoad(key,cb);   /* the loader lives in lvx_core.js (Glow drawn unlit, metalness clamp) */
+/* LV.artApply lives in lvx_core.js (detail shader, living floor, foam, section split). An older copy here overrode it until 2026-12-06. */
 LV.manifest=()=>{ const r=v=>typeof v==='number'?Math.round(v*100)/100:v; const cl=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,r(v)]));
   return {key:LV.key,theme:LV.L.theme,pieces:LV.pieces.map(cl),walk:LV.walk.map(w=>[w.x0,w.x1,w.z0,w.z1,w.top,w.yTop].map(r)),zones:LV.zones.map(z=>({x0:r(z.x0),x1:r(z.x1),z0:r(z.z0),z1:r(z.z1),y:r(z.y),dir:z.dir})),bounds:cl(LV.bounds),dress:LV.L.dressSpec||null}; };
 LV.saveManifest=async()=>{ const m=LV.manifest(); const res=await fetch('/__save?path=overhaul/tools/blender/data/lv_'+m.key+'.json',{method:'POST',body:JSON.stringify(m)}); return res.status; };

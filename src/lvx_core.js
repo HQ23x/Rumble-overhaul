@@ -60,10 +60,25 @@ function artApply(sc){ if(!sc||!LV.on) return; ART.cur=sc; LV.fallback.forEach(m
   const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit','LV_Glow','LV_Foam'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
   g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back|Glow|Foam/.test(o.name+(o.parent&&o.parent.name)); } });
   g.traverse(o=>{ if(o.isMesh&&/LV_Rocks|LV_Kit/.test(o.name+(o.parent&&o.parent.name))) detailMat(o.material,/LV_Rocks/.test(o.name+(o.parent&&o.parent.name))?'rock':'kit'); if(o.isMesh&&/LV_Floor/.test(o.name+(o.parent&&o.parent.name))) floorMat(o); });
+  splitArt(g,64);
   reg(g); LV.artOn=true;
   // swap the moving parts' fallback visuals for the kit pieces
   LV.kitSwaps.forEach(f=>{ try{ f(); }catch(e){ console.warn('[LVX] kit',e); } }); }
-LV.artMesh=artMesh;
+LV.artMesh=artMesh; LV.artApply=artApply; LV.artLoad=artLoad;
+/* split the level art into 64 m sections (by triangle centre) so three can skip whatever is off screen, in the shadow pass too, and
+   hz culls sections past the fog. One 160 m mesh used to be drawn whole every frame wherever the camera looked. Looks identical. */
+function splitGeo(g,cell){ const ix=g.index, P=g.attributes.position, n=ix?ix.count/3:P.count/3, B={};
+  for(let t=0;t<n;t++){ let x=0,z=0; for(let k=0;k<3;k++){ const v=ix?ix.getX(t*3+k):t*3+k; x+=P.getX(v); z+=P.getZ(v); } const key=Math.floor(x/3/cell)+','+Math.floor(z/3/cell); (B[key]=B[key]||[]).push(t); }
+  const keys=Object.keys(B); if(keys.length<2) return null;
+  return keys.map(key=>{ const tris=B[key], map=new Map(), idx=[]; for(const t of tris) for(let k=0;k<3;k++){ const v=ix?ix.getX(t*3+k):t*3+k; let m=map.get(v); if(m===undefined){ m=map.size; map.set(v,m); } idx.push(m); }
+    const ng=new THREE.BufferGeometry(); for(const name in g.attributes){ const a=g.attributes[name], arr=new a.array.constructor(map.size*a.itemSize); map.forEach((m,v)=>{ for(let i=0;i<a.itemSize;i++) arr[m*a.itemSize+i]=a.array[v*a.itemSize+i]; }); ng.setAttribute(name,new THREE.BufferAttribute(arr,a.itemSize,a.normalized)); }
+    ng.setIndex(map.size>65535?new THREE.Uint32BufferAttribute(idx,1):new THREE.Uint16BufferAttribute(idx,1)); ng.computeBoundingSphere(); ng.computeBoundingBox(); return ng; }); }
+function splitArt(root,cell){ const list=[]; root.traverse(o=>{ if(o.isMesh&&!o.isSkinnedMesh&&!/Floor/.test(o.name)&&o.geometry&&o.geometry.attributes.position&&!o.geometry.attributes.position.isInterleavedBufferAttribute&&o.geometry.attributes.position.count>3000) list.push(o); });
+  LV.artCells=[]; for(const o of list){ let parts; try{ parts=splitGeo(o.geometry,cell); }catch(e){ console.warn('[LVX] split',e); continue; } if(!parts) continue;
+    const grp=new THREE.Group(); grp.name=o.name; grp.position.copy(o.position); grp.quaternion.copy(o.quaternion); grp.scale.copy(o.scale); Object.assign(grp.userData,o.userData);
+    parts.forEach((ng,i)=>{ const m=new THREE.Mesh(ng,o.material); m.name=o.name+'_s'+i; m.castShadow=o.castShadow; m.receiveShadow=o.receiveShadow; Object.assign(m.userData,o.userData); if(o.onBeforeRender) m.onBeforeRender=o.onBeforeRender; grp.add(m); LV.artCells.push(m); });
+    while(o.children.length) grp.add(o.children[0]); o.parent.add(grp); o.parent.remove(o); } }
+LV.splitArt=splitArt;
 /* living floor: water ripples + sparkle, lava pulses (world-space scrolling noise, time from onBeforeRender) */
 function floorMat(o){ const m0=Array.isArray(o.material)?o.material[0]:o.material; if(!m0) return; const m=m0.clone(); o.material=m;
   const lava=m.emissive&&(m.emissive.r+m.emissive.g+m.emissive.b)>.05; const uT={value:0};

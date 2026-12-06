@@ -4,6 +4,8 @@ const LV=window.LVX, TH=LV.TH, collider=LV.collider, reg=LV.reg, child=LV.child,
 const HZ={strips:[],crumble:[],movers:[],lifts:[],retract:[],fire:[],spikes:[],push:[],crusher:[],guards:[],walkers:[],shooters:[],shots:[],bats:[],springs:[],bridges:[],blades:[]};
 LV.HZ=HZ; LV.hzClear=()=>{ for(const k in HZ) HZ[k]=[]; };
 const per=(t,ph,P)=>(((t+ph)%P)+P)%P;
+/* screen shake from a hazard: only when it is near the player, fading out by 12 m (before, every crusher/dropper in the level shook the screen on every slam) */
+LV.shakeAt=(x,z,a)=>{ const d=Math.hypot(Player.pos.x-x,Player.pos.z-z); if(d<12) Game.camShake(a*(1-d/12)); };
 LV.per=per;
 const T=()=>LV.THEMES[LV.L.theme]||LV.THEMES.jungle;
 function glowMat(c){ const m=new THREE.MeshBasicMaterial({color:c}); m.userData.rr44=true; return m; }
@@ -161,7 +163,7 @@ LV.hzTick=function(dt){ LV.t+=dt; const t=LV.t, P=Player, p=P.pos;
   for(const h of HZ.push){ const u=per(t,h.ph,3.2), on=u<1.3, warn=u>2.5; h.vis.material.opacity=on?.42:warn?.12:0; h.vis.rotation.y+=dt*3;
     if(on&&!P.dead&&Math.abs(p.x-h.x)<1.3&&Math.abs(p.z-h.z)<1.3&&p.y<h.top+4.4&&p.y>h.top-1){ if(h.dirv.z) P.vel.z=Math.max(P.vel.z,h.force); else P.vel.x=h.dirv.x*Math.max(Math.abs(P.vel.x),h.force); if(P.vel.y>2) P.vel.y=2; } }
   for(const c of HZ.crusher){ const u=per(t,c.ph,3.4); let y; if(u<.35) y=c.hy-(c.hy-c.top)*(u/.35)**2; else if(u<.9) y=c.top; else y=c.top+(c.hy-c.top)*Math.min(1,(u-.9)/2.0);
-    if(u>=.35&&c.y>c.top+.2){ try{ Game.camShake(.12); Audio2.noise(.2,.3,200); }catch(_){} } c.y=y; c.g.position.y=y;
+    if(u>=.35&&c.y>c.top+.2){ try{ LV.shakeAt((c.r.x0+c.r.x1)/2,(c.r.z0+c.r.z1)/2,.12); Audio2.noise(.2,.3,200); }catch(_){} } c.y=y; c.g.position.y=y;
     if(!P.dead&&p.x>c.r.x0-.35&&p.x<c.r.x1+.35&&p.z>c.r.z0-.35&&p.z<c.r.z1+.35&&p.y+1.6>y&&p.y<y+2.2&&u<.9){ P.hurt({x:0,z:0}); const cx=(c.r.x0+c.r.x1)/2; p.x+=(p.x<cx?-1:1)*.1; } }
   for(const b of HZ.blades){ const ang=Math.sin((t+b.ph)*2*Math.PI/3.2)*1.1; if(b.ax==='x') b.piv.rotation.z=ang; else b.piv.rotation.x=ang;
     const bx=b.p.x+(b.ax==='x'?Math.sin(ang)*5.3:0), bz=b.p.z+(b.ax==='z'?Math.sin(ang)*5.3:0), by=b.top+6.2-Math.cos(ang)*5.3;

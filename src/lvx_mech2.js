@@ -135,7 +135,7 @@ const _tick=LV.hzTick; LV.hzTick=function(dt){ _tick(dt); const t=LV.t, P=Player
     if(u<.35){ y=d.hy-(d.hy-d.top)*(u/.35)**2; } else if(u<.55){ y=d.top+.9; } else { y=d.hy; }
     d.obj.position.set(d.x,y+.9,d.z); d.obj.visible=u<.55||u>d.P-1.0; if(u>d.P-1.0) d.obj.position.y=d.hy+.9-Math.sin(t*50)*.05;
     d.sh.material.opacity=u>d.P-.9?.45*(1-(d.P-u)/.9):u<.35?.45:0;
-    if(u>=.3&&u<.36){ try{ Game.camShake(.1); }catch(_){} }
+    if(u>=.3&&u<.36){ if(!d.shook){ d.shook=1; try{ LV.shakeAt(d.x,d.z,.1); }catch(_){} } } else d.shook=0;
     if(u<.4&&!P.dead&&Math.abs(p.x-d.x)<.9&&Math.abs(p.z-d.z)<.9&&p.y+1.6>y&&p.y<y+1.8) P.hurt({x:0,z:1}); }
   for(const d of HZ.divers){ if(d.dead>0){ d.dead-=dt; d.g.visible=false; if(d.dead>0) continue; d.st=0; d.y=d.hy; } d.g.visible=true; if(d.md&&d.md.userData.extra){ try{ d.md.userData.extra(d.e,dt,t); }catch(_){} }
     const dx=p.x-d.x, dz=p.z-d.z;

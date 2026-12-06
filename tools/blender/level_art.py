@@ -59,7 +59,7 @@ THEMES = {
                   wood=[0x4a4a52, 0x56565e, 0x3e3e46], floor='lava', water=0xff5a14, glow=0xff6a20, back='spires', hill=(0x1e181e, 0x2e262e, 0x4a3a40), drop=12, style='rock'),
   'crystal': dict(strata=[0x4a4f7a, 0x3e4268, 0x585e8a, 0x444872, 0x52567e], cap='moss', grass=(0x3a5a6a, 0x5a8a9a), moss=(0x3a5a70, 0x5a8aa0),
                   wood=[0x5a4a3a, 0x6a5a44, 0x4a3e30], floor='pit', water=0x10142a, glow=0x80e8ff, back='cave', hill=(0x1a1c34, 0x2a2e4c, 0x3e4468), drop=14, crystals=(0x80e8ff, 0xc890ff)),
-  'frost':   dict(strata=[0x8a9cb4, 0x7a8ca4, 0x9aacc0, 0x8494aa, 0xa0b0c4], cap='snow', grass=(0xe8f0fa, 0xffffff), moss=(0xc8d8e8, 0xe8f0fa),
+  'frost':   dict(strata=[0x5c6a80, 0x4e5c72, 0x687890, 0x56647a, 0x6e7e94], cap='snow', grass=(0xe8f0fa, 0xffffff), moss=(0xc8d8e8, 0xe8f0fa),
                   wood=[0x7a5a40, 0x8a6a4a, 0x6a4e38], floor='ice', water=0x9ad0e8, back='hills', hill=(0xb8c8dc, 0xdce6f2, 0xf6fafe), drop=12),
   'marsh':   dict(strata=[0x6a6648, 0x5a5a3e, 0x74704e, 0x605c40, 0x6e6a4a], cap='moss', grass=(0x4a6a24, 0x7a9a3a), moss=(0x3e5a20, 0x6a8a30),
                   wood=[0x5a3e24, 0x6a4a2c, 0x4e341e], floor='swamp', water=0x3e4a26, back='hills', hill=(0x2e3a1e, 0x46542a, 0x6a7448), drop=8, style='root'),
@@ -132,7 +132,7 @@ def layer(x, y):
 def strata_col(x, y, z=0.):
     k, fr = layer(x, y); P = STRATA
     c = P[int(hsh(k, 2.2) * len(P)) % len(P)].lerp(P[int(hsh(k + 1, 2.2) * len(P)) % len(P)], sstep(.75, 1, fr) * .5)
-    c = c * (1.06 if fr > .84 else .86 + .18 * sstep(0, .2, fr))
+    c = c * (1.1 if fr > .86 else .72 if fr < .06 else .84 + .2 * sstep(.06, .3, fr))
     vo = noise.voronoi(V((x * .16 + z * .1, y * .07, z * .16)), distance_metric='DISTANCE')[1][0]
     return c * (.93 + .14 * hsh(round(vo.x * 7), round(vo.y * 7)))
 
@@ -172,12 +172,15 @@ def pillar(mb, a, style, cap, bottom, opts=None):
         while d < depth - .01:
             d = min(depth, d + (.9 if d < 4 else 1.8 if d < 12 else 3.2)); rows.append(d)
     capm, cap2m = CAPS.get(cap, CAPS['none'])
+    soft = cap in ('grass', 'moss', 'snow', 'sand') and style not in ('metal', 'ice', 'cloud')
     rings = []
     for ri, dt in enumerate(rows):
         y = top - dt; ring = []
         for (px, pz, nx, nzv) in per:
             if ri == 0: disp = -.02
-            elif ri == 1: disp = .05 if style not in ('metal', 'brick') else 0.
+            elif ri == 1:      # soft caps roll over the edge as a lip (grass tuft / snow cornice) so the edge reads at a glance
+                if soft: disp = (.24 if cap == 'snow' else .16) + .05 * fbm(px * .9 + sd, 0, pz * .9, 1, 2)
+                else: disp = .05 if style not in ('metal', 'brick') else 0.
             else:
                 lump = fbm(px * .4 + sd, y * .35, pz * .4, 1, 3) if lumpy else 0.
                 kq, fr = layer(px, y)
@@ -195,7 +198,7 @@ def pillar(mb, a, style, cap, bottom, opts=None):
             c = colour_for(style, x, y, z, dt, sd)
             g = (0, 0, 0); g2 = (1, 0, 0) if style in ('metal',) else (0, 0, 0)
             if ri <= 1: g = capm; g2 = tuple(max(u, v) for u, v in zip(g2, cap2m))
-            elif lumpy and dt < .2 + .5 * (fbm(px * 1.2, 0, pz * 1.2, 1, 2) * .5 + .5):
+            elif (lumpy or soft) and dt < .25 + (.9 if cap in ('grass', 'moss') else .55) * (fbm(px * 1.2, 0, pz * 1.2, 1, 2) * .5 + .5):
                 f = .8; g = tuple(v * f for v in capm); g2 = tuple(max(u, v * f) for u, v in zip(g2, cap2m))
             if style == 'ice': g = (0, 0, 1)
             ring.append(mb.vert((x, y, z), c, g, g2))
@@ -213,6 +216,7 @@ def pillar(mb, a, style, cap, bottom, opts=None):
         tip = mb.vert((cx, top - depth - .6, cz), colour_for(style, cx, top - depth, cz, depth, sd) * .7)
         last = rings[-1]
         for i in range(n): j = (i + 1) % n; mb.face([last[j], last[i], tip], mat)
+    return per, [V(mb.v[i]) for i in rings[-1]]
 
 def colour_for(style, x, y, z, dt, sd):
     if style == 'brick':
@@ -278,6 +282,118 @@ def crystals(mb, cx, top, cz, n, rnd, scale=1.):
         for k in range(6):
             j = (k + 1) % 6; mb.face([ring[k], ring[j], mid[j], mid[k]]); mb.face([mid[k], mid[j], tp])
 
+# ---------------------------------------------------------------- small shapes: blobs (boulders, tree crowns) and cones (icicles, pines)
+PHI = (1 + 5 ** .5) / 2
+ICO_V = [(-1, PHI, 0), (1, PHI, 0), (-1, -PHI, 0), (1, -PHI, 0), (0, -1, PHI), (0, 1, PHI), (0, -1, -PHI), (0, 1, -PHI), (PHI, 0, -1), (PHI, 0, 1), (-PHI, 0, -1), (-PHI, 0, 1)]
+ICO_F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+def blob(mb, c, r, col, sq=1., rough=.2, shade=True, cap2=(0, 0, 0)):
+    ix = []
+    for v in ICO_V:
+        d = V(v).normalized(); k = 1 + rough * nz(c.x * 1.7 + d.x * 2, c.y + d.y * 2, c.z * 1.7 + d.z * 2)
+        p = c + V((d.x * r * k, d.y * r * k * sq, d.z * r * k))
+        ix.append(mb.vert(p, col * ((.72 + .38 * (d.y * .5 + .5)) if shade else 1), (0, 0, 0), cap2))
+    for f in ICO_F: mb.face([ix[i] for i in f])
+def cone(mb, base, r, h, col, n=6, tipcol=None, cap2=(0, 0, 0)):
+    ring = [mb.vert(base + V((math.cos(k * 2 * math.pi / n) * r, 0, math.sin(k * 2 * math.pi / n) * r)), col, (0, 0, 0), cap2) for k in range(n)]
+    tp = mb.vert(base + V((0, h, 0)), tipcol if tipcol is not None else col, (0, 0, 0), cap2)
+    for k in range(n): mb.face([ring[k], ring[(k + 1) % n], tp])
+    mb.face(ring[::-1])
+def quad(mb, a, b, c, d, col, cap2=(0, 0, 0)):
+    mb.face([mb.vert(p, col, (0, 0, 0), cap2) for p in (a, b, c, d)])
+def quad2(mb, a, b, c, d, col):
+    quad(mb, a, b, c, d, col); quad(mb, d, c, b, a, col)
+
+FOAM = MB()
+VINE_THEMES = ('jungle', 'marsh')
+def edge_dress(a, style, cap, bottom, per, base, rnd):
+    """details that hang off a platform's edge: vines, icicles, hazard / brass trims, capstones, shore foam, rubble"""
+    x0, x1, z0, z1, top = a['x0'], a['x1'], a['z0'], a['z1'], a['top']
+    cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+    height = (top - bottom) if bottom is not None else max(2.6, min(x1 - x0, z1 - z0) * .95 + 1.2)
+    # vines: jungle / marsh, on the faces the camera sees (south + the two sides)
+    if THEME in VINE_THEMES and style in ('rock', 'root', 'brick') and cap in ('grass', 'moss'):
+        gc = [hexc(TH['grass'][0]) * .8, hexc(TH['grass'][1]) * .7, hexc(TH['moss'][0])]
+        for (px, pz, nx, nzv) in per[::2]:
+            if nzv < .3 and abs(nx) < .7: continue
+            if rnd.random() > .34: continue
+            L = rnd.uniform(.8, min(3.6, height - .6))
+            if L < .6: continue
+            p = V((px + nx * .14, top - .08, pz + nzv * .14)); seg = .45; col = rnd.choice(gc)
+            ph = rnd.uniform(0, 6)
+            for s in range(int(L / seg)):
+                q = p + V((math.sin(ph + s * .9) * .06 + nx * .04, -seg, math.cos(ph + s * .7) * .06 + nzv * .04))
+                beam(KIT, p, q, .075, col * .8)
+                if rnd.random() < .8:      # a leaf: a little two-sided diamond
+                    lc = col * rnd.uniform(.9, 1.25); sx = rnd.choice((-1, 1))
+                    o = V((nx * .02 + (-nzv) * .14 * sx, -.05, nzv * .02 + nx * .14 * sx))
+                    a1 = q + V((0, .06, 0)); b1 = q + o + V((0, .1, 0)); c1 = q + o * 2.2; d1 = q + o + V((0, -.06, 0))
+                    quad(KIT, a1, b1, c1, d1, lc); quad(KIT, d1, c1, b1, a1, lc)
+                p = q
+    # icicles under snow cornices
+    if cap == 'snow':
+        for (px, pz, nx, nzv) in per:
+            if rnd.random() > .42: continue
+            L = rnd.uniform(.25, 1.0); r = rnd.uniform(.06, .13)
+            b = V((px + nx * .2, top - .14, pz + nzv * .2))
+            ring = [KIT.vert(b + V((math.cos(k * 1.2566) * r, 0, math.sin(k * 1.2566) * r)), hexc(0xe6f4ff)) for k in range(5)]
+            tp = KIT.vert(b + V((0, -L, 0)), hexc(0x9ccbe8))
+            for k in range(5): KIT.face([ring[(k + 1) % 5], ring[k], tp])
+    # factory: yellow / black hazard band just under the walkable edge
+    if style == 'metal' and THEME in ('factory',):
+        acc = 0.
+        for i in range(len(per)):
+            (pa, za, nxa, nza), (pb, zb, nxb, nzb) = per[i], per[(i + 1) % len(per)]
+            Ls = math.hypot(pb - pa, zb - za); stripe = int((acc + Ls * .5) / .55) % 2; acc += Ls
+            col = hexc(0xf2c21a) if stripe else hexc(0x26262a)
+            o = .045
+            quad2(KIT, V((pa + nxa * o, top - .03, za + nza * o)), V((pb + nxb * o, top - .03, zb + nzb * o)),
+                 V((pb + nxb * o, top - .24, zb + nzb * o)), V((pa + nxa * o, top - .24, za + nza * o)), col)
+    # dark worlds: a thin glowing seam under the edge (ember in the volcano / citadel, faint cyan in the caves)
+    if THEME in ('core', 'citadel', 'crystal') and style not in ('ice', 'cloud'):
+        gcol = (hexc(0xff8a2a) if THEME != 'crystal' else hexc(TH.get('glow', 0x80e8ff)) * .35)
+        for i in range(len(per)):
+            (pa, za, nxa, nza), (pb, zb, nxb, nzb) = per[i], per[(i + 1) % len(per)]
+            o = .08
+            quad(GLOW, V((pa + nxa * o, top - .05, za + nza * o)), V((pb + nxb * o, top - .05, zb + nzb * o)),
+                 V((pb + nxb * o, top - .26, zb + nzb * o)), V((pa + nxa * o, top - .26, za + nza * o)), gcol, (1, 0, 0))
+    # clock: a brass trim strip; temple: a course of capstones
+    if style == 'brick' and THEME == 'clock':
+        for i in range(len(per)):
+            (pa, za, nxa, nza), (pb, zb, nxb, nzb) = per[i], per[(i + 1) % len(per)]
+            o = .04
+            quad2(KIT, V((pa + nxa * o, top - .04, za + nza * o)), V((pb + nxb * o, top - .04, zb + nzb * o)),
+                 V((pb + nxb * o, top - .17, zb + nzb * o)), V((pa + nxa * o, top - .17, za + nza * o)), hexc(0xd8a848))
+    if style == 'brick' and THEME in ('temple', 'citadel'):
+        sc = STRATA[2] * 1.1
+        for (sa, sb, fixed, axis, sgn) in ((x0, x1, z1, 'x', 1), (x0, x1, z0, 'x', -1), (z0, z1, x0, 'z', -1), (z0, z1, x1, 'z', 1)):
+            u = sa + .15
+            while u < sb - .3:
+                w = min(sb - .15 - u, rnd.uniform(.8, 1.2)); c = sc * rnd.uniform(.85, 1.08)
+                lo, hi = (fixed - .1, fixed + .12) if sgn > 0 else (fixed - .12, fixed + .1)
+                if axis == 'x': cube(KIT, u + .03, u + w - .03, top - .36, top - .03, lo, hi, c)
+                else: cube(KIT, lo, hi, top - .36, top - .03, u + .03, u + w - .03, c)
+                u += w
+    # where a pillar stands in the floor: foam / glowing rim + a few boulders
+    if bottom is not None and abs(bottom - (FY - 1)) < .01 and base:
+        fl = TH['floor']
+        if fl in ('water', 'swamp', 'lava'):
+            inner = hexc(0xeef6f2) if fl == 'water' else hexc(0x9aa86a) if fl == 'swamp' else hexc(0xffc860)
+            outer = hexc(TH['water']); tgt = GLOW if fl == 'lava' else FOAM
+            ctr = V((cx, 0, cz)); pts = []
+            for p in base:
+                d = V((p.x - cx, 0, p.z - cz)); d = d.normalized() if d.length > .01 else V((1, 0, 0))
+                w = .45 + .55 * (nz(p.x * .8, 0, p.z * .8) * .5 + .5)
+                pts.append((V((p.x + d.x * .02, FY - .96, p.z + d.z * .02)), V((p.x + d.x * w, FY - .97, p.z + d.z * w))))
+            ii = [(tgt.vert(a1, inner), tgt.vert(b1, outer)) for a1, b1 in pts]
+            for k in range(len(ii)):
+                j = (k + 1) % len(ii); tgt.face([ii[k][0], ii[j][0], ii[j][1], ii[k][1]])
+        if fl != 'none':
+            for k in range(rnd.randint(2, 4)):
+                p = rnd.choice(base); d = V((p.x - cx, 0, p.z - cz)); d = d.normalized() if d.length > .01 else V((1, 0, 0))
+                r = rnd.uniform(.35, 1.0); off = rnd.uniform(.1, .8) + r * .6
+                c = V((p.x + d.x * off, FY - 1 + r * .25, p.z + d.z * off))
+                blob(KIT, c, r, strata_col(c.x, c.y, c.z) * .8, .7, .25)
+
 # ---------------------------------------------------------------- dispatch the static pieces
 STYLE_OF = {'ground': None, 'pad': None, 'ledge': None, 'stone': None, 'brick': 'brick', 'metal': 'metal', 'ice': 'ice', 'cloud': 'cloud', 'root': 'root', 'crystal': 'rock'}
 def walk_below(a):
@@ -301,7 +417,8 @@ for a in PIECES:
     cap = 'none' if style in ('ice',) else TH['cap']
     if style == 'brick' and TH['cap'] in ('grass', 'sand', 'moss'): cap = TH['cap']
     if a.get('slick'): style = 'ice'; cap = 'none'
-    pillar(ROCKS, a, style, cap, bottom)
+    per, base = pillar(ROCKS, a, style, cap, bottom)
+    edge_dress(a, style, cap, bottom, per, base, rnd)
     if (kind == 'crystal' or 'crystals' in TH) and rnd.random() < .7:
         side = rnd.choice((a['x0'] + .6, a['x1'] - .6)); crystals(GLOW, side, a['top'], a['z0'] + .7, rnd.randint(2, 4), rnd, .8)
 
@@ -317,6 +434,7 @@ M = 90 if not FAST else 70
 X0, X1, Z0, Z1 = BD['x0'] - M, BD['x1'] + M, BD['z0'] - M, BD['z1'] + M * .6
 hill = [hexc(h) for h in TH['hill']]
 back = TH['back']
+TREE_THEMES = ('jungle', 'marsh', 'frost'); TREES = []
 if back in ('hills', 'cave'):
     st = 3.0 if not FAST else 4.5
     nu = int((X1 - X0) / st); nv = int((Z1 - Z0) / st); ids = {}
@@ -330,8 +448,24 @@ if back in ('hills', 'cave'):
             t = clamp((hgt - FY) / 50); c = mix(hill[0], hill[1], sstep(0, .35, t) + .25 * n) if t < .5 else mix(hill[1], hill[2], (t - .5) * 2)
             if back == 'hills' and TH['cap'] == 'snow' and t > .35: c = mix(c, hexc(0xf4f8fc), .8)
             ids[(i, j)] = BACK.vert((x, hgt, z), c * (.85 + .2 * n))
+            if back == 'hills' and THEME in TREE_THEMES and d > near + 8 and z < BD['z1'] + 4 and t < .55 and hsh(i, j, 9.1) < (.09 if not FAST else .09):
+                TREES.append((x + (hsh(i, j, 2) - .5) * st, hgt - .3, z + (hsh(i, j, 3) - .5) * st, 1.5 + 1.4 * hsh(i, j, 4)))
     for j in range(nv):
         for i in range(nu): BACK.face([ids[(i, j)], ids[(i, j + 1)], ids[(i + 1, j + 1)], ids[(i + 1, j)]])
+    # tree silhouettes on the hills: round crowns (jungle / marsh) or snowy pines (frost)
+    trk = hexc(0x4a3424)
+    for (x, y, z, s) in TREES:
+        if THEME == 'frost':
+            g = hexc(0x2f4a3e) * (.8 + .3 * hsh(x, z)); sn = hexc(0xeef4fa)
+            beam(BACK, V((x, y, z)), V((x, y + 1.2 * s, z)), .3 * s, trk)
+            for k, (yy, r, h) in enumerate(((1.0, 1.7, 2.6), (2.4, 1.3, 2.2), (3.6, .9, 1.9))):
+                cone(BACK, V((x, y + yy * s, z)), r * s, h * s, g if k < 2 else mix(g, sn, .5), 7, sn)
+        else:
+            g = (hexc(TH['hill'][0]) if THEME == 'marsh' else hexc(TH['grass'][0])) * (.75 + .35 * hsh(x, z))
+            hgt_t = (2.2 if THEME == 'marsh' else 3.0) * s
+            beam(BACK, V((x, y, z)), V((x, y + hgt_t, z)), .32 * s, trk)
+            blob(BACK, V((x, y + hgt_t + 1.0 * s, z)), 1.9 * s, g, .8, .3)
+            blob(BACK, V((x + .9 * s, y + hgt_t + .3 * s, z + .5 * s)), 1.3 * s, g * 1.1, .8, .3)
 elif back == 'city' or back == 'spires':
     rr = random.Random(3); x = X0
     for gx in range(int((X1 - X0) / 9)):
@@ -344,6 +478,18 @@ elif back == 'city' or back == 'spires':
                 w = rr.uniform(4, 7.5); h = (BD['y1'] - FY) * rr.uniform(.3, 1.1) + sstep(26, 90, d) * 30
                 c = hill[rr.randint(0, 2)] * rr.uniform(.8, 1.05)
                 cube(BACK, cx - w / 2, cx + w / 2, FY - 2, FY + h, cz - w / 2, cz + w / 2, c, 0, (0, 0, 0))
+                yt = FY + h
+                if THEME == 'clock':       # a pitched tile roof
+                    rc = hexc(rr.choice((0x8a3a2e, 0x6a3a40, 0x3e4a5a))) * rr.uniform(.85, 1.1); rh = w * rr.uniform(.35, .6); e = .35
+                    A = V((cx - w / 2 - e, yt, cz - w / 2 - e)); Bq = V((cx + w / 2 + e, yt, cz - w / 2 - e)); C = V((cx + w / 2 + e, yt, cz + w / 2 + e)); Dq = V((cx - w / 2 - e, yt, cz + w / 2 + e))
+                    R0 = V((cx - w / 2 - e, yt + rh, cz)); R1 = V((cx + w / 2 + e, yt + rh, cz))
+                    quad(BACK, A, Bq, R1, R0, rc * .85); quad(BACK, Dq, R0, R1, C, rc)
+                    BACK.face([BACK.vert(A, c), BACK.vert(R0, c), BACK.vert(Dq, c)]); BACK.face([BACK.vert(Bq, c), BACK.vert(C, c), BACK.vert(R1, c)])
+                    if rr.random() < .4: cube(BACK, cx + w * .15, cx + w * .15 + .7, yt, yt + rh + 1.2, cz - .35, cz + .35, c * .8, 0, (0, 0, 0))
+                elif THEME == 'factory' and rr.random() < .45:   # a smokestack with a glowing band
+                    sr = rr.uniform(.5, .9); sh = rr.uniform(6, 14)
+                    beam(BACK, V((cx, yt - .5, cz)), V((cx, yt + sh, cz)), sr * 2, c * .7)
+                    cube(GLOW, cx - sr - .05, cx + sr + .05, yt + sh - 1.2, yt + sh - .8, cz - sr - .05, cz + sr + .05, hexc(TH.get('glow', 0xff7a20)), 0, (1, 0, 0))
                 # lit windows band
                 for k in range(int(h / 3.2)):
                     if rr.random() < .45:
@@ -435,6 +581,10 @@ def bake_material(img):
         f = mrange(vo.outputs['Distance'], 0, width, 1 - strength, 1)
         f = math_('ADD', math_('MULTIPLY', f, rough), math_('SUBTRACT', 1, rough))
         return mulf(base, f)
+    # rain streaks: noise stretched along the height, darkening natural rock in vertical bands
+    sv = node('ShaderNodeVectorMath', operation='MULTIPLY'); Lk.new(geo.outputs['Position'], sv.inputs[0]); sv.inputs[1].default_value = (1.6, 1.6, .09)
+    stf = mrange(tex_noise(1.0, 4, sv.outputs[0]).outputs['Fac'], .42, .66, .74, 1.04)
+    base = mulf(base, math_('ADD', math_('MULTIPLY', stf, rough), math_('SUBTRACT', 1, rough)))
     base = cracks((1, 1, .35), .34, .03, .45, base)
     base = cracks((1, 1, 1), 1.3, .02, .2, base)
     pt = mrange(geo.outputs['Pointiness'], .45, .55, .78, 1.2)
@@ -456,6 +606,12 @@ def bake_material(img):
     base = mixc(c2.outputs[2], base, mixc(mrange(tex_noise(3, 3).outputs['Fac'], .3, .7), lc(TH.get('sand', (0xd8bc84, 0xf0d8a4))[0]), lc(TH.get('sand', (0xd8bc84, 0xf0d8a4))[1])))
     # wet / ice (Cap.B): glossy darker
     base = mixc(math_('MULTIPLY', c1.outputs[2], .35), base, mixc(.6, base, lc(0x6a8aa0), 'MULTIPLY'))
+    # metal / tile tops: panel seams
+    psep = N.new('ShaderNodeSeparateXYZ'); Lk.new(geo.outputs['Position'], psep.inputs[0])
+    sx = math_('LESS_THAN', math_('FRACT', math_('MULTIPLY', psep.outputs['X'], 1 / 2.4)), .022)
+    sy = math_('LESS_THAN', math_('FRACT', math_('MULTIPLY', psep.outputs['Y'], 1 / 1.6)), .03)
+    seam = math_('MULTIPLY', math_('MULTIPLY', math_('MAXIMUM', sx, sy), c2.outputs[0]), mrange(nsep.outputs['Z'], .8, .95))
+    base = mulf(base, math_('SUBTRACT', 1, math_('MULTIPLY', seam, .5)))
     ao = node('ShaderNodeAmbientOcclusion', samples=16); ao.inputs['Distance'].default_value = 2.5
     base = mulf(base, mrange(ao.outputs['AO'], 0, 1, .32, 1))
     Lk.new(base, em.inputs['Color'])
@@ -530,7 +686,7 @@ def bake_ao(ob, dist=1.6, floor=.45):
 
 # ---------------------------------------------------------------- build + export
 scene.world = bpy.data.worlds.new('W')
-kit_mat('Kit', .88); kit_mat('Wet', .3); kit_mat('Back', .95, True); kit_mat('Glow', .5, False, 2.5)
+kit_mat('Kit', .88, True); kit_mat('Wet', .3); kit_mat('Back', .95, True); kit_mat('Glow', .5, True, 2.5)
 fl_rough = {'water': .12, 'ice': .2, 'swamp': .3, 'lava': .6, 'sand': .95, 'pit': .9}.get(fl, .9)
 flat_mat('Floor', TH['water'], fl_rough, 3.0 if fl == 'lava' else 0)
 
@@ -542,6 +698,8 @@ if KIT.v:
     kit_ob = to_object('LV_Kit', KIT, ['Kit']); fix_normals(kit_ob); obs.append(kit_ob)
 glow_ob = to_object('LV_Glow', GLOW, ['Glow']) if GLOW.v else None
 if glow_ob: fix_normals(glow_ob); obs.append(glow_ob)
+if FOAM.v:
+    kit_mat('Foam', .35, True); foam_ob = to_object('LV_Foam', FOAM, ['Foam']); fix_normals(foam_ob); obs.append(foam_ob)
 back_ob = to_object('LV_Back', BACK, ['Back']) if BACK.v else None
 if back_ob: fix_normals(back_ob); obs.append(back_ob)
 floor_ob = None

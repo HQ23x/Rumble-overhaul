@@ -53,16 +53,32 @@ LV.collider=collider; LV.reg=reg; LV.child=child; LV.fbBox=fbBox; LV.mat=mat;
 const ART={cache:{},want:null};
 LV.ART=ART;
 function artLoad(key,cb){ if(ART.cache[key]!==undefined){ cb(ART.cache[key]); return; } if(!THREE.GLTFLoader){ cb(null); return; }
-  new THREE.GLTFLoader().load('assets/levels/lv_'+key+'.glb',g=>{ g.scene.traverse(o=>{ if(o.isMesh){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; m.metalness=Math.min(m.metalness||0,.3); if(m.map) m.map.anisotropy=4; }); } }); ART.cache[key]=g.scene; cb(g.scene); },undefined,()=>{ ART.cache[key]=null; cb(null); }); }
+  new THREE.GLTFLoader().load('assets/levels/lv_'+key+'.glb',g=>{ g.scene.traverse(o=>{ if(o.isMesh&&o.material&&o.material.name==='Glow'){ /* glTF cannot say 'emission = vertex colour': draw glow pieces unlit */ o.material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,name:'Glow'}); o.material.userData.rr44=true; return; } if(o.isMesh){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; m.metalness=Math.min(m.metalness||0,.3); if(m.map) m.map.anisotropy=4; }); } }); ART.cache[key]=g.scene; cb(g.scene); },undefined,()=>{ ART.cache[key]=null; cb(null); }); }
 function artMesh(name){ const sc=ART.cur; const o=sc&&sc.getObjectByName(name); if(!o) return null; const m=o.isMesh?o:o.children.find(c=>c.isMesh); if(!m) return null;
   const c=new THREE.Mesh(m.geometry,m.material); c.castShadow=true; c.receiveShadow=true; c.userData.rr44=true; c.userData.rr44Skinned=true; return c; }
 function artApply(sc){ if(!sc||!LV.on) return; ART.cur=sc; LV.fallback.forEach(m=>m.visible=false);
-  const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
-  g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back/.test(o.name+(o.parent&&o.parent.name)); } });
+  const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit','LV_Glow','LV_Foam'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
+  g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back|Glow|Foam/.test(o.name+(o.parent&&o.parent.name)); } });
+  g.traverse(o=>{ if(o.isMesh&&/LV_Rocks|LV_Kit/.test(o.name+(o.parent&&o.parent.name))) detailMat(o.material); });
   reg(g); LV.artOn=true;
   // swap the moving parts' fallback visuals for the kit pieces
   LV.kitSwaps.forEach(f=>{ try{ f(); }catch(e){ console.warn('[LVX] kit',e); } }); }
 LV.artMesh=artMesh;
+/* close-up grain for the baked level art: two octaves of triplanar value noise in world space (the bake is ~16 px/m) */
+function detailMat(m){ (Array.isArray(m)?m:[m]).forEach(mm=>{ if(!mm||mm.userData.lvDetail) return; mm.userData.lvDetail=true;
+  mm.onBeforeCompile=sh=>{
+    sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
+varying vec3 vLvP; varying vec3 vLvN;`)
+      .replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+vLvP=(modelMatrix*vec4(transformed,1.0)).xyz; vLvN=normalize(mat3(modelMatrix)*objectNormal);`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vLvP; varying vec3 vLvN;
+float lvH(vec2 p){ p=mod(p,289.0); return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float lvV(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(lvH(i),lvH(i+vec2(1.0,0.0)),f.x),mix(lvH(i+vec2(0.0,1.0)),lvH(i+vec2(1.0,1.0)),f.x),f.y); }
+float lvT(vec3 p,vec3 w){ return lvV(p.yz)*w.x+lvV(p.xz)*w.y+lvV(p.xy)*w.z; }`)
+      .replace('#include <map_fragment>',`#include <map_fragment>
+{ vec3 w=abs(vLvN); w/=(w.x+w.y+w.z+1e-4); float d=lvT(vLvP*2.7,w)*.55+lvT(vLvP*8.3,w)*.45; diffuseColor.rgb*=.84+.32*d; }`);
+  }; mm.needsUpdate=true; }); }
 
 // ---------------- the builder: a cursor that walks the level ----------------
 const DIRS={E:{ax:'x',s:1},W:{ax:'x',s:-1},N:{ax:'z',s:-1}};

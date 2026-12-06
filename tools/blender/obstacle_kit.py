@@ -182,6 +182,229 @@ rvt = cyl(.22, 1.3, 12, (0, -.25, 0)); finish(rvt, M_STEEL, .02)
 head = cyl(.55, .4, 20, (0, .7, 0), .45); finish(head, M_STEEL, .04)
 pieces.append(join([rvt, head], 'O_Rivet'))
 
+# ================= pass 5: the last primitive-built things =================
+def bm_obj(name, build):
+    me = bpy.data.meshes.new(name); bm = bmesh.new(); build(bm); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new(name, me); scene.collection.objects.link(ob)
+    bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob; return ob
+def single(ob, name):   # one-material piece whose geometry the game borrows (it keeps its own glow material)
+    ob.name = name; ob.data.name = name; return ob
+M_LILY = mat('Lily', 0x4f8f30, .55); M_LILYV = mat('LilyVein', 0x86c25a, .5); M_LILYU = mat('LilyUnder', 0x7a3a4a, .7)
+M_SLAB = mat('SlabBody', 0xd0d2d8, .6, .08); M_SLABT = mat('SlabTop', 0x8e9098, .75, .04); M_RUNE = mat('SlabGlow', 0xffffff, .3, 0, 2.5)
+M_SAND = mat('Sand', 0xd8b880, .95); M_SNOW = mat('Snow', 0xeef6ff, .7); M_MUD = mat('Mud', 0x5a4a2a, .35); M_PEB = mat('Pebble', 0x8a7c6a, .85)
+M_GRASS = mat('DryGrass', 0xa89a52, .8); M_GOLD = mat('Gold', 0xffc53a, .25, 1.0)
+
+# ---- lily pad: notched leaf, radius 1, top surface at y 0, curled rim, radial veins, purple underside
+def lily(bm):
+    n, rings, notch = 44, 6, .32
+    angs = [notch + (2 * math.pi - 2 * notch) * k / n for k in range(n + 1)]
+    top = [[None] * (n + 1) for _ in range(rings + 1)]; bot = []
+    c = bm.verts.new(G(0, .03, 0))
+    for i in range(1, rings + 1):
+        r = i / rings
+        for k, a in enumerate(angs):
+            rr = r * (1 + .035 * math.sin(a * 7) + .02 * math.sin(a * 13))
+            y = .03 * (1 - r * r) + (.07 * ((r - .82) / .18) ** 2 if r > .82 else 0) + .01 * math.sin(a * 9 + r * 6)
+            top[i][k] = bm.verts.new(G(math.cos(a) * rr, y, math.sin(a) * rr))
+    for k, a in enumerate(angs):
+        rr = 1 + .035 * math.sin(a * 7) + .02 * math.sin(a * 13); bot.append(bm.verts.new(G(math.cos(a) * rr * .97, -.12, math.sin(a) * rr * .97)))
+    cb = bm.verts.new(G(0, -.12, 0))
+    for k in range(n):
+        bm.faces.new([c, top[1][k], top[1][k + 1]])
+        for i in range(1, rings): bm.faces.new([top[i][k], top[i + 1][k], top[i + 1][k + 1], top[i][k + 1]])
+        bm.faces.new([top[rings][k], bot[k], bot[k + 1], top[rings][k + 1]])
+        bm.faces.new([cb, bot[k + 1], bot[k]])
+    bm.faces.new([c, cb, bot[0], top[rings][0]] + [top[i][0] for i in range(rings - 1, 0, -1)])
+    bm.faces.new([c] + [top[i][n] for i in range(1, rings + 1)] + [bot[n], cb])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+lp = bm_obj('lp', lily); lp.data.materials.append(M_LILY); lp.data.materials.append(M_LILYU)
+for p in lp.data.polygons:
+    p.use_smooth = True
+    if p.center.z < -.08: p.material_index = 1
+veins = []
+for k in range(9):
+    a = .32 + (2 * math.pi - .64) * (k + .5) / 9
+    v = box(.86, .025, .05, (math.cos(a) * .5, .045, math.sin(a) * .5)); v.rotation_euler = (0, 0, -a); bpy.ops.object.transform_apply(rotation=True); finish(v, M_LILYV, .01); veins.append(v)
+mid = cyl(.09, .04, 12, (0, .05, 0)); finish(mid, M_LILYV, .01)
+pieces.append(join([lp, mid] + veins, 'O_LilyPad'))
+# ---- lotus: layered petals, origin at the base, r ~.32 (single mesh: the game paints it with its own glow colour)
+pet = []
+for layer, (cnt, ln, tilt, y) in enumerate(((8, .3, .95, .02), (6, .24, .6, .06), (5, .16, .3, .1))):
+    for k in range(cnt):
+        a = k * 2 * math.pi / cnt + layer * .4
+        s = sphere(1, (0, 0, 0), 2); s.scale = (ln * .5, ln * .22, .045 + ln * .05); bpy.ops.object.transform_apply(scale=True)
+        s.matrix_world = Matrix.Translation(G(math.cos(a) * ln * .45, y + math.sin(tilt) * ln * .3, math.sin(a) * ln * .45)) @ Matrix.Rotation(-a, 4, 'Z') @ Matrix.Rotation(-tilt, 4, 'Y')
+        bpy.ops.object.transform_apply(location=True, rotation=True); pet.append(s)
+pet.append(sphere(.07, (0, .12, 0), 2, .7))
+lot = join(pet, 'O_Lotus'); finish(lot, M_LILYV); single(lot, 'O_Lotus'); pieces.append(lot)
+
+# ---- carved mech slab for blinking / timed / orbit platforms: 3 x 4 footprint, .5 thick, origin = top centre
+sb = box(3, .44, 4, (0, -.28, 0)); finish(sb, M_SLAB, .07, 3)
+stp = box(2.64, .07, 3.64, (0, -.035, 0)); finish(stp, M_SLABT, .025, 2)
+rune = []
+bpy.ops.mesh.primitive_torus_add(major_radius=.95, minor_radius=.05, major_segments=48, minor_segments=8, location=G(0, .015, 0)); t_ = bpy.context.object; t_.scale = (1, 1, .5); bpy.ops.object.transform_apply(scale=True); rune.append(finish(t_, M_RUNE))
+for k in range(4):
+    a = k * math.pi / 2 + math.pi / 4; r_ = box(.5, .05, .1, (math.cos(a) * 1.35, .012, math.sin(a) * 1.35)); r_.rotation_euler = (0, 0, -a); bpy.ops.object.transform_apply(rotation=True); rune.append(finish(r_, M_RUNE))
+rune.append(finish(cyl(.24, .05, 20, (0, .012, 0)), M_RUNE))
+for (sx, sz) in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+    rune.append(finish(box(.55, .1, .14, (sx * 1.2, -.01, sz * 1.78)), M_BRASS, .02)); rune.append(finish(box(.14, .1, .55, (sx * 1.38, -.01, sz * 1.6)), M_BRASS, .02))
+for k in range(5):
+    for sz in (-1, 1): rune.append(finish(sphere(.045, (-1.2 + k * .6, -.26, sz * 2.0), 1), M_BRASS))
+pieces.append(join([sb, stp] + rune, 'O_Slab'))
+# glow trim (single mesh): a rounded band around a 3 x 4 footprint, .08 tall, centred
+tr = []
+for (sx, sy, x, z) in ((3.24, .14, 0, 2.05), (3.24, .14, 0, -2.05), (.14, 4.24, 1.55, 0), (.14, 4.24, -1.55, 0)):
+    tr.append(finish(box(sx, .1, sy, (x, 0, z)), M_RUNE, .035, 2))
+trim = join(tr, 'O_Trim'); single(trim, 'O_Trim'); pieces.append(trim)
+# ---- button lens: faceted dome r .6, h .2 centred (single mesh, keeps the game's colour-changing material)
+bl_ = cyl(.6, .1, 24, (0, -.05, 0), .58); finish(bl_, M_RUNE, .015)
+dm = sphere(.52, (0, -.02, 0), 2, .3)
+bm = bmesh.new(); bm.from_mesh(dm.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -.03], context='VERTS'); bm.to_mesh(dm.data); bm.free(); finish(dm, M_RUNE, 0, 1, False)
+btn = join([bl_, dm], 'O_ButtonCap'); single(btn, 'O_ButtonCap'); pieces.append(btn)
+
+# ---- sinking mounds (3 x 3 footprint, top at y 0, .6 deep): sand / snow slush / bog mud
+def mound(name, m_top, extra, m_dark=None, m_rim=None):
+    """quicksand-style pit: flat basin that sinks into a central funnel with concentric ripples, ringed by stones"""
+    g_ = bm_obj(name + '_m', lambda bm: bmesh.ops.create_grid(bm, x_segments=26, y_segments=26, size=1.5))
+    mx = max(max(abs(v.co.x), abs(v.co.y)) for v in g_.data.vertices)
+    for v in g_.data.vertices: v.co.x *= 1.44 / mx; v.co.y *= 1.44 / mx
+    for v in g_.data.vertices:
+        x, y_ = v.co.x, v.co.y; r = math.hypot(x, y_); a = math.atan2(y_, x)
+        f = max(0., 1 - r / 1.25); v.co.z = -.13 * f ** 1.6 + .016 * math.sin(r * 15 - a * 1.0) * min(1., r / .3) * (1 - .6 * f) + .008 * math.sin(x * 9 + y_ * 7)
+    if m_dark:
+        g_.data.materials.append(m_top); g_.data.materials.append(m_dark)
+        for p in g_.data.polygons: p.material_index = 1 if math.hypot(p.center.x, p.center.y) < .5 else 0
+        sk = g_.modifiers.new('s', 'SOLIDIFY'); sk.thickness = .45; sk.offset = -1; apply_all(g_)
+        for p in g_.data.polygons: p.use_smooth = True
+    else:
+        sk = g_.modifiers.new('s', 'SOLIDIFY'); sk.thickness = .45; sk.offset = -1; finish(g_, m_top, 0)
+    obs = [g_] + extra()
+    if m_rim:
+        k = 0
+        for side in range(4):
+            for j in range(7):
+                t = -1.32 + j * .44 + rp.uniform(-.06, .06); e = 1.42 + rp.uniform(-.04, .04)
+                x, z = [(t, e), (e, -t), (-t, -e), (-e, t)][side]
+                st_ = sphere(rp.uniform(.15, .22), (x, rp.uniform(-.04, .03), z), 2, rp.uniform(.55, .75)); noise_disp(st_, .025, 3, k); finish(st_, m_rim); obs.append(st_); k += 1
+    return join(obs, name)
+rp = random.Random(4)
+def sand_extra():
+    o = []
+    for k in range(5): o.append(finish(sphere(rp.uniform(.05, .1), (rp.uniform(-1.1, 1.1), .0, rp.uniform(-1.1, 1.1)), 1, .6), M_PEB))
+    for k in range(2):
+        cx, cz = rp.uniform(-1, 1), rp.uniform(-1, 1)
+        for j in range(5):
+            b_ = cyl(.02, .38, 4, (cx + rp.uniform(-.1, .1), .18, cz + rp.uniform(-.1, .1)), 0.); b_.rotation_euler = (rp.uniform(-.4, .4), rp.uniform(-.4, .4), 0); bpy.ops.object.transform_apply(rotation=True); finish(b_, M_GRASS, 0, 1, False); o.append(b_)
+    return o
+def snow_extra():
+    return [finish(sphere(rp.uniform(.08, .16), (rp.uniform(-1.1, 1.1), .06, rp.uniform(-1.1, 1.1)), 2, .5), M_ICE) for k in range(6)]
+def mud_extra():
+    o = [finish(sphere(rp.uniform(.07, .12), (rp.uniform(-1, 1), .05, rp.uniform(-1, 1)), 2, .45), mat('MudBubble', 0x7a6a4a, .15)) for k in range(6)]
+    for k in range(3):
+        cx, cz = rp.uniform(-1.1, 1.1), rp.uniform(-1.1, 1.1)
+        for j in range(4):
+            b_ = cyl(.025, .6, 5, (cx + rp.uniform(-.08, .08), .28, cz + rp.uniform(-.08, .08)), .01); finish(b_, mat('Reed', 0x6a7a3a, .7), 0, 1, False); o.append(b_)
+        o.append(finish(cyl(.05, .18, 8, (cx, .62, cz)), mat('Cattail', 0x5a3a22, .8)))
+    return o
+pieces.append(mound('O_Sink_Sand', M_SAND, sand_extra, mat('SandDeep', 0x9a7a48, .95), mat('Sandstone', 0xb48a5a, .85)))
+pieces.append(mound('O_Sink_Snow', M_SNOW, snow_extra, mat('Slush', 0xa8c8e0, .25), M_ICE))
+pieces.append(mound('O_Sink_Mud', M_MUD, mud_extra, mat('MudDeep', 0x3a2e1a, .3), mat('BogStone', 0x5e6a4a, .9)))
+
+# ---- rollers: packed snowball / craggy boulder (r 1, centred)
+sn = sphere(1, (0, 0, 0), 4); noise_disp(sn, .05, 1.2, 1); finish(sn, M_SNOW)
+clumps = [finish(sphere(rp.uniform(.12, .18), (math.cos(a) * .9, math.sin(a * 1.7) * .4, math.sin(a) * .92), 2), M_SNOW) for a in (0.3, 1.9, 3.4, 4.6, 5.7)]
+twig = cyl(.04, .7, 5, (.6, .6, .4), .02); twig.rotation_euler = (.6, 0, .8); bpy.ops.object.transform_apply(rotation=True); finish(twig, M_WOOD2, 0, 1, False)
+pieces.append(join([sn, twig] + clumps, 'O_Snowball'))
+bo = sphere(1, (0, 0, 0), 4)
+for v in bo.data.vertices:
+    p = v.co; n_ = .16 * math.sin(p.x * 3.3 + 1) * math.cos(p.y * 2.9) + .1 * math.sin(p.z * 4.7 + p.x * 2) + .06 * math.sin(p.y * 9)
+    v.co = p * (1 + n_)
+finish(bo, M_STONE, 0, 1, True)
+moss = sphere(.95, (0, .22, 0), 3, .45); finish(moss, mat('Moss', 0x5a7a34, .9))
+bm = bmesh.new(); bm.from_mesh(moss.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < .12], context='VERTS'); bm.to_mesh(moss.data); bm.free()
+pieces.append(join([bo, moss], 'O_Boulder'))
+
+# ---- updraft fan (2.2 x .15 x 2.2, origin bottom): round housing, grille, blades (O_FanBlades spins in the game)
+fh = cyl(1.1, .15, 36, (0, .075, 0), 1.04); finish(fh, M_DARK, .03)
+fr = []
+bpy.ops.mesh.primitive_torus_add(major_radius=.98, minor_radius=.06, location=G(0, .16, 0)); fr.append(finish(bpy.context.object, M_STEEL))
+for k in range(4):
+    a = k * math.pi / 4; b_ = box(1.9, .03, .05, (0, .17, 0)); b_.rotation_euler = (0, 0, a); bpy.ops.object.transform_apply(rotation=True); finish(b_, M_STEEL); fr.append(b_)
+fr += [finish(box(.3, .04, .12, (math.cos(a) * .95, .16, math.sin(a) * .95)), M_YEL) for a in (0, math.pi / 2, math.pi, 3 * math.pi / 2)]
+pieces.append(join([fh] + fr, 'O_FanBase'))
+bla = []
+for k in range(5):
+    a = k * 2 * math.pi / 5; b_ = box(.8, .03, .26, (math.cos(a) * .45, 0, math.sin(a) * .45)); b_.rotation_euler = (.35, 0, -a); bpy.ops.object.transform_apply(rotation=True); finish(b_, M_STEEL, .01); bla.append(b_)
+bla.append(finish(cyl(.16, .08, 16), M_BRASS, .01))
+pieces.append(join(bla, 'O_FanBlades'))
+# ---- geyser vent (1.4 x .18 x 1.4, origin bottom): crusted rock cone with a steaming throat
+gv = cyl(.9, .4, 20, (0, .1, 0), .42); noise_disp(gv, .05, 2.4); finish(gv, M_STONE2, .03)
+lip = cyl(.44, .06, 18, (0, .3, 0), .38); finish(lip, mat('Crust', 0xd8c8a0, .9))
+th_ = cyl(.34, .05, 16, (0, .31, 0)); finish(th_, mat('Throat', 0x1a1410, .9))
+crust = [finish(sphere(rp.uniform(.1, .18), (math.cos(a) * .7, .04, math.sin(a) * .7), 1, .5), mat('Crust', 0xd8c8a0, .9)) for a in (0, 1.4, 2.6, 3.9, 5.1)]
+pieces.append(join([gv, lip, th_] + crust, 'O_Geyser'))
+# geyser jet / updraft swirl (single meshes, game keeps its translucent materials)
+jt = cyl(.55, 6, 16, (0, 0, 0), .85)
+bm = bmesh.new(); bm.from_mesh(jt.data); bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) > 1], cuts=10); bm.to_mesh(jt.data); bm.free()
+for v in jt.data.vertices:
+    a = math.atan2(v.co.y, v.co.x); h = v.co.z; w = 1 + .16 * math.sin(a * 5 + h * 2.2) + .08 * math.sin(a * 9 - h * 4)
+    v.co.x *= w; v.co.y *= w
+bm = bmesh.new(); bm.from_mesh(jt.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if abs(f.normal.z) > .9], context='FACES_ONLY'); bm.to_mesh(jt.data); bm.free()
+finish(jt, M_ICE); single(jt, 'O_Jet'); pieces.append(jt)
+sw = []
+for k in range(3):
+    a0 = k * 2 * math.pi / 3
+    def rib(bm, a0=a0):
+        vs = []
+        for j in range(13):
+            a = a0 + j * .14; r = 1.1; y = j * .02
+            vs.append((bm.verts.new(G(math.cos(a) * r, y - .03, math.sin(a) * r)), bm.verts.new(G(math.cos(a) * r, y + .05 - j * .003, math.sin(a) * r))))
+        for j in range(12): bm.faces.new([vs[j][0], vs[j + 1][0], vs[j + 1][1], vs[j][1]])
+    sw.append(bm_obj('sw%d' % k, rib))
+swirl = join(sw, 'O_Swirl'); finish(swirl, M_ICE); single(swirl, 'O_Swirl'); pieces.append(swirl)
+
+# ---- finish-gate gem: brilliant cut r .55 (single mesh, keeps the game's emissive material)
+def gem(bm):
+    n = 8; tbl = [bm.verts.new(G(math.cos(k * 2 * math.pi / n) * .28, .3, math.sin(k * 2 * math.pi / n) * .28)) for k in range(n)]
+    gir = [bm.verts.new(G(math.cos((k + .5) * 2 * math.pi / n) * .55, .08, math.sin((k + .5) * 2 * math.pi / n) * .55)) for k in range(n)]
+    gir2 = [bm.verts.new(G(math.cos((k + .5) * 2 * math.pi / n) * .55, .0, math.sin((k + .5) * 2 * math.pi / n) * .55)) for k in range(n)]
+    tip = bm.verts.new(G(0, -.62, 0))
+    bm.faces.new(tbl[::-1])
+    for k in range(n):
+        j = (k + 1) % n
+        bm.faces.new([tbl[k], gir[k], tbl[j]]); bm.faces.new([tbl[j], gir[k], gir[j]])
+        bm.faces.new([gir[k], gir2[k], gir2[j], gir[j]]); bm.faces.new([gir2[k], tip, gir2[j]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+gm = bm_obj('O_Gem', gem); finish(gm, M_RUNE, 0, 1, False); single(gm, 'O_Gem'); pieces.append(gm)
+# ---- mystery halo: twisted gold rope ring, major r 1, tube ~.12 (single mesh; replaces the torus on mystery crates)
+def halo(bm):
+    N, M_, R = 64, 8, 1.
+    rows = []
+    for i in range(N):
+        a = i * 2 * math.pi / N; row = []
+        for j in range(M_):
+            b = j * 2 * math.pi / M_; r = .1 + .035 * math.cos(b * 2 + a * 12)
+            row.append(bm.verts.new(Vector(((R + r * math.cos(b)) * math.cos(a), (R + r * math.cos(b)) * math.sin(a), r * math.sin(b)))))
+        rows.append(row)
+    for i in range(N):
+        for j in range(M_): bm.faces.new([rows[i][j], rows[(i + 1) % N][j], rows[(i + 1) % N][(j + 1) % M_], rows[i][(j + 1) % M_]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+ha = bm_obj('O_Halo', halo); finish(ha, M_GOLD); single(ha, 'O_Halo'); pieces.append(ha)
+# ---- shooter bolt: spiky ember orb r ~.32 (single mesh)
+bo2 = sphere(.26, (0, 0, 0), 1); sp_ = [bo2]
+for v in list(bo2.data.vertices)[:12]:
+    d = v.co.normalized(); c_ = cyl(.08, .22, 5, (0, 0, 0), 0.); c_.matrix_world = Matrix.Translation(Vector((d.x * .3, d.y * .3, d.z * .3))) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    bpy.ops.object.transform_apply(location=True, rotation=True); sp_.append(c_)
+bolt = join(sp_, 'O_Bolt'); finish(bolt, M_RUNE, 0, 1, False); single(bolt, 'O_Bolt'); pieces.append(bolt)
+# ---- conveyor rail (1 m along z, origin bottom-centre, rail height .3) + end roller (r .3, 1 m along x)
+rl = box(.22, .26, 1, (0, .13, 0)); finish(rl, M_DARK, .02)
+rs = finish(box(.24, .05, 1, (0, .27, 0)), M_YEL, .01)
+rb = [finish(sphere(.035, (.115, .14, z), 1), M_BRASS) for z in (-.3, .3)]
+pieces.append(join([rl, rs] + rb, 'O_BeltRail'))
+ro = cyl(.3, 1, 20, (0, 0, 0), axis='x'); finish(ro, M_STEEL, .02)
+rg = [finish(cyl(.32, .05, 20, (x, 0, 0), axis='x'), M_DARK) for x in (-.45, -.15, .15, .45)]
+pieces.append(join([ro] + rg, 'O_BeltRoller'))
+
 for i, o in enumerate(pieces): o.location = (0, 0, 0)
 bpy.ops.object.select_all(action='DESELECT')
 for o in pieces: o.select_set(True)
@@ -189,9 +412,11 @@ os.makedirs(os.path.dirname(OUT), exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_yup=True, export_animations=False)
 print('EXPORTED', OUT, os.path.getsize(OUT), [o.name for o in pieces])
 if PREVIEW:
-    for i, o in enumerate(pieces): o.location = ((i % 6) * 3 - 7.5, 0, -(i // 6) * 3 + 6 if o.name != 'O_Ram' else 9)
+    sel = [o for o in pieces if o.name not in ('O_Ram',)] if 'new' not in argv else pieces[18:]
+    for o in pieces: o.hide_render = o not in sel
+    for i, o in enumerate(sel): o.location = ((i % 7) * 3.2 - 9.6, 0, -(i // 7) * 3 + 5)
     cam = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', cam); scene.collection.objects.link(co); scene.camera = co
-    co.location = (0, -20, 6); co.rotation_euler = (math.radians(78), 0, 0); cam.lens = 30
+    co.location = (0, -16, 5); co.rotation_euler = (math.radians(80), 0, 0); cam.lens = 30
     sun = bpy.data.lights.new('s', 'SUN'); sun.energy = 4; so = bpy.data.objects.new('s', sun); scene.collection.objects.link(so); so.rotation_euler = (math.radians(50), 0, math.radians(30))
     scene.world = bpy.data.worlds.new('w'); scene.world.use_nodes = True; scene.world.node_tree.nodes['Background'].inputs[0].default_value = (.5, .6, .7, 1)
     scene.render.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items] else 'BLENDER_EEVEE_NEXT'

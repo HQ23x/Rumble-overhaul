@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-08l';
+window.ASSET_VER='2026-12-09d';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -17512,7 +17512,7 @@ function artMesh(name){ const sc=ART.cur; const o=sc&&sc.getObjectByName(name); 
 function artApply(sc){ if(!sc||!LV.on) return; ART.cur=sc; LV.fallback.forEach(m=>m.visible=false);
   const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit','LV_Glow','LV_Foam'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
   g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back|Glow|Foam/.test(o.name+(o.parent&&o.parent.name)); } });
-  g.traverse(o=>{ if(o.isMesh&&/LV_Rocks|LV_Kit/.test(o.name+(o.parent&&o.parent.name))) detailMat(o.material); if(o.isMesh&&/LV_Floor/.test(o.name+(o.parent&&o.parent.name))) floorMat(o); });
+  g.traverse(o=>{ if(o.isMesh&&/LV_Rocks|LV_Kit/.test(o.name+(o.parent&&o.parent.name))) detailMat(o.material,/LV_Rocks/.test(o.name+(o.parent&&o.parent.name))?'rock':'kit'); if(o.isMesh&&/LV_Floor/.test(o.name+(o.parent&&o.parent.name))) floorMat(o); });
   reg(g); LV.artOn=true;
   // swap the moving parts' fallback visuals for the kit pieces
   LV.kitSwaps.forEach(f=>{ try{ f(); }catch(e){ console.warn('[LVX] kit',e); } }); }
@@ -17538,7 +17538,10 @@ diffuseColor.rgb*=.82+.3*flv; diffuseColor.rgb+=vec3(.55,.65,.7)*flr*.35+vec3(1.
 totalEmissiveRadiance*=.55+1.1*smoothstep(.3,.75,flv)+.6*flr;`:''));
   }; m.needsUpdate=true; }
 /* close-up grain for the baked level art: two octaves of triplanar value noise in world space (the bake is ~16 px/m) */
-function detailMat(m){ (Array.isArray(m)?m:[m]).forEach(mm=>{ if(!mm||mm.userData.lvDetail) return; mm.userData.lvDetail=true;
+function detailMat(m,kind){ const tier=(typeof GFX!=='undefined'&&GFX.tier)||'high', bump=tier!=='low', fine=tier==='high'||tier==='ultra';
+  (Array.isArray(m)?m:[m]).forEach(mm=>{ if(!mm||mm.userData.lvDetail) return; mm.userData.lvDetail=true;
+  /* high-end surface detail with no extra textures: triplanar value noise (3 octaves) for albedo grain + a macro tint,
+     ridged cracks on rock, and a bump normal from the noise gradient (finite differences, view-space). Phones on "low" skip the bump. */
   mm.onBeforeCompile=sh=>{
     sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
 varying vec3 vLvP; varying vec3 vLvN;`)
@@ -17548,10 +17551,20 @@ vLvP=(modelMatrix*vec4(transformed,1.0)).xyz; vLvN=normalize(mat3(modelMatrix)*o
 varying vec3 vLvP; varying vec3 vLvN;
 float lvH(vec2 p){ p=mod(p,289.0); return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float lvV(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(lvH(i),lvH(i+vec2(1.0,0.0)),f.x),mix(lvH(i+vec2(0.0,1.0)),lvH(i+vec2(1.0,1.0)),f.x),f.y); }
-float lvT(vec3 p,vec3 w){ return lvV(p.yz)*w.x+lvV(p.xz)*w.y+lvV(p.xy)*w.z; }`)
+float lvT(vec3 p,vec3 w){ return lvV(p.yz)*w.x+lvV(p.xz)*w.y+lvV(p.xy)*w.z; }
+float lvB(vec3 p,vec3 w){ float h=lvT(p*8.3,w)*.6+lvT(p*23.0,w)*.4;${kind==='rock'?' h-=.9*pow(1.0-abs(2.0*lvT(p*1.7,w)-1.0),6.0);':''} return h; }`)
       .replace('#include <map_fragment>',`#include <map_fragment>
-{ vec3 w=abs(vLvN); w/=(w.x+w.y+w.z+1e-4); float d=lvT(vLvP*2.7,w)*.55+lvT(vLvP*8.3,w)*.45; diffuseColor.rgb*=.84+.32*d; }`);
-  }; mm.needsUpdate=true; }); }
+{ vec3 w=abs(vLvN); w=w*w*w; w/=(w.x+w.y+w.z+1e-4);
+  float d=lvT(vLvP*2.7,w)*.5+lvT(vLvP*8.3,w)*.3${fine?'+lvT(vLvP*23.0,w)*.2':'+.1'};
+  float mac=lvT(vLvP*.21,w);
+  diffuseColor.rgb*=(.82+.36*d)*(.9+.2*mac);${kind==='rock'?`
+  float cr=pow(1.0-abs(2.0*lvT(vLvP*1.7,w)-1.0),6.0); diffuseColor.rgb*=1.0-.38*cr;`:''} }`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+${bump?`{ vec3 w=abs(vLvN); w=w*w*w; w/=(w.x+w.y+w.z+1e-4); float e=.035;
+  float h0=lvB(vLvP,w); vec3 g=vec3(lvB(vLvP+vec3(e,0.,0.),w)-h0, lvB(vLvP+vec3(0.,e,0.),w)-h0, lvB(vLvP+vec3(0.,0.,e),w)-h0)/e;
+  vec3 gv=(viewMatrix*vec4(g,0.)).xyz; normal=normalize(normal-${kind==='rock'?'.05':'.03'}*(gv-dot(gv,normal)*normal)); }`:''}`);
+  }; mm.customProgramCacheKey=()=>'lvd'+(kind||'')+tier; mm.needsUpdate=true; }); }
+LV.detailMat=detailMat;
 
 // ---------------- the builder: a cursor that walks the level ----------------
 const DIRS={E:{ax:'x',s:1},W:{ax:'x',s:-1},N:{ax:'z',s:-1}};
@@ -17617,7 +17630,7 @@ LV.DIRS=DIRS; LV.TH=TH; LV.solidOut=solidOut; LV.solidIn=solidIn;
 // ---------------- LVX mechanics: moving platforms, timed hazards, enemies ----------------
 (function(){
 const LV=window.LVX, TH=LV.TH, collider=LV.collider, reg=LV.reg, child=LV.child, fbBox=LV.fbBox, hsh=LV.hsh;
-const HZ={crumble:[],movers:[],lifts:[],retract:[],fire:[],spikes:[],push:[],crusher:[],guards:[],walkers:[],shooters:[],shots:[],bats:[],springs:[],bridges:[],blades:[]};
+const HZ={strips:[],crumble:[],movers:[],lifts:[],retract:[],fire:[],spikes:[],push:[],crusher:[],guards:[],walkers:[],shooters:[],shots:[],bats:[],springs:[],bridges:[],blades:[]};
 LV.HZ=HZ; LV.hzClear=()=>{ for(const k in HZ) HZ[k]=[]; };
 const per=(t,ph,P)=>(((t+ph)%P)+P)%P;
 LV.per=per;
@@ -17625,7 +17638,7 @@ const T=()=>LV.THEMES[LV.L.theme]||LV.THEMES.jungle;
 function glowMat(c){ const m=new THREE.MeshBasicMaterial({color:c}); m.userData.rr44=true; return m; }
 function mechVis(r,top,glow,kind){ const g=new THREE.Group(); const t=T();
   const b=fbBox(r.x0,r.x1,top-1.1,top,r.z0,r.z1,t.mech,t.mech); g.add(b); g.userData.fb=b;
-  const st=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.3,r.x1-r.x0-.5),.12,Math.max(.3,r.z1-r.z0-.5)),glowMat(glow||t.glow)); st.position.set((r.x0+r.x1)/2,top-.55,(r.z0+r.z1)/2); st.scale.set(1.02,1,1.02); g.add(st);
+  const st=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.3,r.x1-r.x0-.5),.12,Math.max(.3,r.z1-r.z0-.5)),glowMat(glow||t.glow)); st.position.set((r.x0+r.x1)/2,top-.55,(r.z0+r.z1)/2); st.scale.set(1.02,1,1.02); g.add(st); HZ.strips.push({st,W:r.x1-r.x0,D:r.z1-r.z0});
   return g; }
 // kit swap: replace a moving part's fallback with a Blender kit piece once the level art is loaded
 function kitSwap(holder,name,r,top){ LV.kitSwaps.push(()=>{ const m=LV.artMesh(name); if(!m) return; const fb=holder.userData.fb; if(fb) fb.visible=false;
@@ -17797,7 +17810,7 @@ LV.hzTick=function(dt){ LV.t+=dt; const t=LV.t, P=Player, p=P.pos;
     if(!P.dead&&Math.abs(p.x-wx)<1.05&&Math.abs(p.z-wz)<1.05&&p.y<w.y+1.3&&p.y+1.6>w.y) stompOrHurt(P,wx,w.y+.8,wz,w.y+.7,()=>{ w.dead=true; },w.armored&&w.ax); }
   for(const s of HZ.shooters){ if(s.dead){ s.g.visible=false; continue; } s.g.visible=true; s.g.position.y=s.y+Math.sin(t*2)*.2; if(s.md&&s.md.userData.extra){ try{ s.md.userData.extra(s.e,dt,t); }catch(_){} }
     const dist=Math.hypot(p.x-s.x,p.z-s.z); s.g.rotation.y=Math.atan2(p.x-s.x,p.z-s.z);
-    if(dist<16&&t-s.last>s.period){ s.last=t; const o=new THREE.Mesh(new THREE.SphereGeometry(.32,10,8),new THREE.MeshBasicMaterial({color:0xff6a3a})); o.material.userData.rr44=true; o.position.set(s.x,s.top+.8,s.z); reg(o);
+    if(dist<16&&t-s.last>s.period){ s.last=t; const o=new THREE.Mesh((LV.OBS&&LV.OBS.geo&&LV.OBS.geo('O_Bolt'))||new THREE.SphereGeometry(.32,10,8),new THREE.MeshBasicMaterial({color:0xff6a3a})); o.userData.spin=1; o.material.userData.rr44=true; o.position.set(s.x,s.top+.8,s.z); reg(o);
       HZ.shots.push({m:o,vx:s.ax==='x'?s.s*5.5:0,vz:s.ax==='z'?s.s*5.5:0,life:5}); }
     if(!P.dead&&Math.abs(p.x-s.x)<1.1&&Math.abs(p.z-s.z)<1.1&&Math.abs(p.y+.8-s.g.position.y)<1.2) stompOrHurt(P,s.x,s.g.position.y,s.z,s.g.position.y-.3,()=>{ s.dead=true; }); }
   for(let i=HZ.shots.length-1;i>=0;i--){ const o=HZ.shots[i]; o.life-=dt; o.m.position.x+=o.vx*dt; o.m.position.z+=o.vz*dt;
@@ -17834,7 +17847,7 @@ const T=()=>LV.THEMES[LV.L.theme]||LV.THEMES.jungle;
 const glowMat=(c,o)=>{ const m=new THREE.MeshBasicMaterial(Object.assign({color:c},o||{})); m.userData.rr44=true; return m; };
 const ghostMat=c=>glowMat(c,{transparent:true,opacity:.22,depthWrite:false});
 const model=(name)=>{ try{ return window.RR51?RR51.make(name):null; }catch(_){ return null; } };
-function slabVis(r,top,col,glow){ const g=new THREE.Group(); const b=fbBox(r.x0,r.x1,top-.5,top,r.z0,r.z1,col,col); g.add(b); g.userData.fb=b;
+function slabVis(r,top,col,glow){ const g=new THREE.Group(); g.userData.col=col; g.userData.glow=glow; g.userData.r=r; g.userData.top=top; const b=fbBox(r.x0,r.x1,top-.5,top,r.z0,r.z1,col,col); g.add(b); g.userData.fb=b;
   const e=new THREE.Mesh(new THREE.BoxGeometry(r.x1-r.x0+.06,.08,r.z1-r.z0+.06),glowMat(glow)); e.position.set((r.x0+r.x1)/2,top-.25,(r.z0+r.z1)/2); g.add(e); g.userData.edge=e;
   const gh=new THREE.Mesh(new THREE.BoxGeometry(r.x1-r.x0,.5,r.z1-r.z0),ghostMat(glow)); gh.position.set((r.x0+r.x1)/2,top-.25,(r.z0+r.z1)/2); gh.visible=false; g.add(gh); g.userData.ghost=gh; return g; }
 
@@ -17868,10 +17881,10 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1); const g=new THREE.Group();
     const look=o.look||'lily'; let vis;
     if(look==='lily'){ const rr=Math.min(m.r.x1-m.r.x0,m.r.z1-m.r.z0)/2+.2; vis=new THREE.Mesh(new THREE.CylinderGeometry(rr,rr*.96,.18,22,1,false,0,Math.PI*1.86),LV.mat(0x4e8a2e,{vertexColors:false,roughness:.6}));
-      vis.position.set((m.r.x0+m.r.x1)/2,m.top-.09,(m.r.z0+m.r.z1)/2); const fl=new THREE.Mesh(new THREE.SphereGeometry(.22,8,6),glowMat(0xffa8d8)); fl.position.set(vis.position.x+rr*.4,m.top+.15,vis.position.z-rr*.3); g.add(fl); }
+      vis.position.set((m.r.x0+m.r.x1)/2,m.top-.09,(m.r.z0+m.r.z1)/2); const fl=new THREE.Mesh(new THREE.SphereGeometry(.22,8,6),glowMat(0xffa8d8)); fl.position.set(vis.position.x+rr*.4,m.top+.15,vis.position.z-rr*.3); g.add(fl); g.userData.fl=fl; g.userData.rr=rr; }
     else { vis=fbBox(m.r.x0,m.r.x1,m.top-.6,m.top,m.r.z0,m.r.z1,o.color||0xc8a870,o.color||0xd8b880); }
     g.add(vis); g.userData.fb=vis; child(col.mesh,g);
-    const h={...col,home:col.mesh.position.clone(),hold:o.hold||1.4,t:0,st:0,depth:o.depth||.9}; HZ.sink.push(h); B.piece({t:'sink',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,look});
+    const h={...col,g,look,vcol:o.color,r:m.r,top:m.top,home:col.mesh.position.clone(),hold:o.hold||1.4,t:0,st:0,depth:o.depth||.9}; HZ.sink.push(h); B.piece({t:'sink',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,look});
     land(m,o,null).quick=1; fin(m,col,'sink',o); return B; };
   // ---- roller: a log / snowball / barrel that rolls back down the path every `period` s from b to a (jump it or spin-smash it)
   B.roller=(a,b,o)=>{ o=o||{}; const top=B.last.top, ax=LV.DIRS[B.c.dir].ax; const pa=B.pt(a,B.c.lat), pb=B.pt(b,B.c.lat), rad=o.r||.75;
@@ -17887,13 +17900,13 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const cyl=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.3,h+2,18,1,true),glowMat(o.color||0xe8fbff,{transparent:true,opacity:.16,depthWrite:false,side:THREE.DoubleSide})); cyl.position.set(p.x,top+(h+2)/2,p.z); reg(cyl);
     const rings=[]; for(let i=0;i<5;i++){ const r=new THREE.Mesh(new THREE.TorusGeometry(1.1,.05,6,24),glowMat(o.color||0xffffff,{transparent:true,opacity:.5})); r.rotation.x=Math.PI/2; r.position.set(p.x,top+i*h/5,p.z); reg(r); rings.push(r); }
     const base=fbBox(p.x-1.1,p.x+1.1,top,top+.15,p.z-1.1,p.z+1.1,0x5a5a5a,0x7a7a7a); reg(base);
-    HZ.updrafts.push({x:p.x,z:p.z,top,h,cyl,rings}); B.piece({t:'updraft',x:p.x,z:p.z,top,h});
+    HZ.updrafts.push({x:p.x,z:p.z,top,h,cyl,rings,base}); B.piece({t:'updraft',x:p.x,z:p.z,top,h});
     B.launchw(B.wpAt(a,B.c.lat,top,{r:.7,spring:1,hold:()=>Player.pos.y>top+h-1.4})); return B; };
   // ---- geyser / steam vent: blasts up every `period` s (on .9 s) and launches you `pow`
   B.geyser=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top, P=o.period||3, ph=o.phase||0, pow=o.pow||18;
     const vent=fbBox(p.x-.7,p.x+.7,top,top+.18,p.z-.7,p.z+.7,0x4a4440,0x3a3430); reg(vent);
     const jet=new THREE.Mesh(new THREE.CylinderGeometry(.55,.85,6,14,1,true),glowMat(o.color||0xf0f8ff,{transparent:true,opacity:.55,depthWrite:false,side:THREE.DoubleSide})); jet.position.set(p.x,top+3,p.z); reg(jet);
-    const h={x:p.x,z:p.z,top,P,ph,pow,jet,on:false}; HZ.geysers.push(h); B.piece({t:'geyser',x:p.x,z:p.z,top});
+    const h={x:p.x,z:p.z,top,P,ph,pow,jet,vent,on:false}; HZ.geysers.push(h); B.piece({t:'geyser',x:p.x,z:p.z,top});
     B.launchw(B.wpAt(a-1.7,B.c.lat,top,{r:.6,c:()=>{ const u=per(LV.t,ph,P); return u>P-.75&&u<P-.25; }}));
     B.wp(a,B.c.lat,top,{r:.7,spring:1,launch:1}); B.c._launch=true; return B; };
   // ---- orbiting platform: circles in the vertical plane along the path (a ferris / gear tooth); ride it from low-near to high-far
@@ -17902,7 +17915,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const ctr=col.mesh.position.clone(); ctr.y=col.mesh.position.y+R; // centre of the circle; the platform's lowest point is m.top
     const hub=new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,.5,12),LV.mat(0x6a5a4a,{vertexColors:false})); hub.rotation[ax==='x'?'x':'z']=Math.PI/2; hub.position.copy(ctr); hub.position[ax==='x'?'z':'x']+=-(m.w/2+.4)*(ax==='x'?1:1); reg(hub);
     const arm=new THREE.Mesh(new THREE.BoxGeometry(.16,R,.16),LV.mat(0x8a7a5a,{vertexColors:false})); reg(arm);
-    const h={...col,ctr,R,spd,ph,ax,s,hub,arm,ang:0,w:m.w}; HZ.orbits.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,orbit:1,R});
+    const h={...col,g,ctr,R,spd,ph,ax,s,hub,arm,ang:0,w:m.w}; HZ.orbits.push(h); B.piece({t:'mech',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top,orbit:1,R});
     const along=()=>s*(h.mesh.position[ax]-ctr[ax]), hy=()=>h.mesh.position.y+TH/2;
     // board near the bottom (coming toward the far side), leave near the top-far quarter
     LV.route.push({x:ax==='x'?()=>h.mesh.position.x:B.pt(m.gap+m.len/2,m.off).x,z:ax==='z'?()=>h.mesh.position.z:B.pt(m.gap+m.len/2,m.off).z,y:hy,j:1,r:1.4,
@@ -18003,10 +18016,16 @@ LV.setMood=function(m){ const S=LV.moodSaved; if(S){ S.lights.forEach(([l,i,c])=
 })();
 // ---------------- conveyor belts: B.belt(len,{spd, way:'with'|'against'|'left'|'right'}) = a platform that carries you ----------------
 (function(){ const LV=window.LVX; let TEX=null;
-  function beltTex(){ if(TEX) return TEX; const c=document.createElement('canvas'); c.width=64; c.height=128; const g=c.getContext('2d');
-    g.fillStyle='#24262a'; g.fillRect(0,0,64,128); g.fillStyle='#2e3136'; for(let y=0;y<128;y+=16) g.fillRect(0,y,64,7);
-    g.fillStyle='#ffb020'; g.beginPath(); g.moveTo(14,92); g.lineTo(32,64); g.lineTo(50,92); g.lineTo(42,92); g.lineTo(32,78); g.lineTo(22,92); g.closePath(); g.fill();
-    TEX=new THREE.CanvasTexture(c); TEX.wrapS=TEX.wrapT=THREE.RepeatWrapping; return TEX; }
+  function beltTex(){ if(TEX) return TEX; const c=document.createElement('canvas'); c.width=128; c.height=256; const g=c.getContext('2d');
+    /* rubber belt: dark base with grain, raised ribs (lit top edge, shadowed bottom), worn chevron, steel edge studs */
+    g.fillStyle='#1d1f23'; g.fillRect(0,0,128,256);
+    for(let i=0;i<900;i++){ const v=20+Math.random()*22|0; g.fillStyle='rgb('+v+','+(v+1)+','+(v+4)+')'; g.fillRect(Math.random()*128,Math.random()*256,1+Math.random()*2,1); }
+    for(let y=0;y<256;y+=32){ g.fillStyle='#2c2f35'; g.fillRect(10,y+4,108,12); g.fillStyle='#41454d'; g.fillRect(10,y+4,108,2); g.fillStyle='#121316'; g.fillRect(10,y+16,108,3); }
+    g.fillStyle='#0e0f11'; g.fillRect(0,0,8,256); g.fillRect(120,0,8,256);
+    for(let y=8;y<256;y+=32) for(const x of [4,124]){ g.fillStyle='#8a8f98'; g.beginPath(); g.arc(x,y,2.6,0,7); g.fill(); g.fillStyle='#d8dce4'; g.fillRect(x-1,y-2,1.4,1.4); }
+    const chev=(col,dy)=>{ g.fillStyle=col; g.beginPath(); g.moveTo(30,190+dy); g.lineTo(64,140+dy); g.lineTo(98,190+dy); g.lineTo(82,190+dy); g.lineTo(64,164+dy); g.lineTo(46,190+dy); g.closePath(); g.fill(); };
+    chev('#6a4a08',3); chev('#ffb020',0); g.globalAlpha=.35; g.fillStyle='#1d1f23'; for(let i=0;i<60;i++) g.fillRect(30+Math.random()*68,140+Math.random()*50,2+Math.random()*3,1); g.globalAlpha=1;
+    TEX=new THREE.CanvasTexture(c); TEX.wrapS=TEX.wrapT=THREE.RepeatWrapping; TEX.anisotropy=4; return TEX; }
   LV.belts=[];
   const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     B.belt=(len,o)=>{ o=o||{}; const spd=o.spd||4, way=o.way||'against', d=LV.DIRS[B.c.dir]; let axis=d.ax, sign;
@@ -18016,11 +18035,12 @@ LV.setMood=function(m){ const S=LV.moodSaved; if(S){ S.lights.forEach(([l,i,c])=
       const m=new THREE.Mesh(new THREE.PlaneGeometry(W-.3,D-.3),new THREE.MeshStandardMaterial({map:t,roughness:.7,metalness:.2})); m.material.userData.rr44=true; m.userData.rr44Skinned=true;
       m.rotation.x=-Math.PI/2; m.position.set((r.x0+r.x1)/2,top+.03,(r.z0+r.z1)/2);
       // texture v runs along -z in plane space; rotate so the chevrons point along the push direction
-      if(axis==='x'){ m.rotation.z=sign>0?-Math.PI/2:Math.PI/2; t.repeat.set(Math.max(1,Math.round((D-.3)/1.2)),Math.max(1,Math.round((W-.3)/1.2))); }
-      else { m.rotation.z=sign>0?Math.PI:0; t.repeat.set(Math.max(1,Math.round((W-.3)/1.2)),Math.max(1,Math.round((D-.3)/1.2))); }
-      LV.reg(m); LV.belts.push({t,spd}); B.piece({t:'belt',x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top}); return B; };
+      /* rotate the texture, not the plane (a rotated plane swaps W and D): v ends up along the push direction */ t.center.set(.5,.5);
+      if(axis==='x'){ t.rotation=sign>0?-Math.PI/2:Math.PI/2; t.repeat.set(1,Math.max(1,Math.round((W-.3)/2.4))); }
+      else { t.rotation=sign>0?Math.PI:0; t.repeat.set(1,Math.max(1,Math.round((D-.3)/2.4))); }
+      LV.reg(m); LV.belts.push({t,spd,r,top,axis}); B.piece({t:'belt',x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top}); return B; };
     return B; };
-  const _t=LV.hzTick; LV.hzTick=function(dt){ _t(dt); for(const b of LV.belts) b.t.offset.y-=dt*b.spd/1.2; };
+  const _t=LV.hzTick; LV.hzTick=function(dt){ _t(dt); for(const b of LV.belts) b.t.offset.y-=dt*b.spd/2.4; };
   const _c=LV.hzClear; LV.hzClear=function(){ _c(); LV.belts=[]; };
 })();
 
@@ -18119,12 +18139,14 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
   function load(){ if(!THREE.GLTFLoader){ setTimeout(load,500); return; }
     new THREE.GLTFLoader().load('assets/models/props/lvx_obstacles.glb',g=>{
       g.scene.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; o.userData.rr44=true; o.userData.rr44Skinned=true;
-        (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; if(/Glow|Eye/.test(m.name)) m.toneMapped=false; }); } });
+        (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; if(/Glow|Eye/.test(m.name)) m.toneMapped=false; else if(LV.detailMat) LV.detailMat(m,/Stone|Boulder|Crust/.test(m.name)?'rock':'kit'); }); } });
       g.scene.children.forEach(o=>{ if(/^O_/.test(o.name)) KIT.parts[o.name]=o; });
       KIT.ready=true; if(LV.on) try{ LV.dressObs(); }catch(e){ console.warn('[LVX] obs',e); } },undefined,()=>{ KIT.failed=true; }); }
   load();
   const get=n=>{ const s=KIT.parts[n]; if(!s) return null; const c=s.clone(); c.position.set(0,0,0); c.rotation.set(0,0,0); c.scale.set(1,1,1);
     c.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; }); return c; };
+  const geo=n=>{ const s=KIT.parts[n]; if(!s) return null; const m=s.isMesh?s:s.children.find(c=>c.isMesh); return m?m.geometry:null; }; KIT.geo=geo;
+  const regeo=(m,n,sx,sy,sz)=>{ if(!m||m.userData.lvGeo) return false; const g=geo(n); if(!g) return false; m.geometry=g; m.userData.lvGeo=true; if(sx!=null) m.scale.set(sx,sy,sz); return true; };
   const hide=m=>{ if(m&&m.isMesh) m.material=INV; };
   const wrap=(host,n,fn)=>{ if(!host||host.userData.lvObs) return null; const c=get(n); if(!c) return null; host.userData.lvObs=true; if(fn) fn(c); host.add(c); return c; };
   LV.dressObs=function(){ if(!KIT.ready||!LV.on) return; const th=(LV.L&&LV.L.theme)||'jungle';
@@ -18142,7 +18164,39 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
     HZ.rollers.forEach(h=>{ if(h.look!=='log'&&h.look!=='barrel') return; wrap(h.vis,h.look==='barrel'?'O_Barrel':'O_Log',c=>c.scale.set(h.rad,h.len,h.rad))&&hide(h.vis); });
     HZ.orbits.forEach(h=>{ if(wrap(h.hub,'O_Gear')) hide(h.hub); if(wrap(h.arm,'O_Arm',c=>c.scale.set(1,h.R,1))) hide(h.arm); });
     HZ.droppers.forEach(d=>{ const n=d.look==='icicle'?'O_Icicle':d.look==='rivet'?'O_Rivet':'O_Stalactite'; if(wrap(d.obj,n)) hide(d.obj); });
+    // ---- pass 5: no primitive left. Glow parts borrow kit geometry but keep the game's material (colour logic stays).
+    const bb=m=>{ m.geometry.computeBoundingBox(); const b=m.geometry.boundingBox; return {W:b.max.x-b.min.x,D:b.max.z-b.min.z,cx:(b.max.x+b.min.x)/2,cz:(b.max.z+b.min.z)/2,top:b.max.y}; };
+    const tint=(c,body,glow)=>c.traverse(o=>{ if(!o.isMesh) return; o.material=o.material.clone(); o.material.userData.rr44=true; o.material.userData.lvDetail=false; if(!/Glow/.test(o.material.name)&&LV.detailMat) LV.detailMat(o.material,'kit');
+      if(/SlabBody|SlabTop/.test(o.material.name)&&body!=null){ const k=new THREE.Color(body); o.material.color.copy(k).multiplyScalar(/Top/.test(o.material.name)?.5:.78); }
+      if(/SlabGlow/.test(o.material.name)&&glow!=null){ o.material.color.setHex(glow); o.material.emissive&&o.material.emissive.setHex(glow); o.material.toneMapped=false; } });
+    [...HZ.phase,...HZ.timed,...HZ.orbits].forEach(h=>{ if(!h.g) return; const u=h.g.userData, fb=u.fb; if(!fb||fb.userData.lvObs) return; const d=bb(fb);
+      if(wrap(fb,'O_Slab',c=>{ c.position.set(d.cx,d.top,d.cz); c.scale.set(d.W/3,1,d.D/4); tint(c,u.col,u.glow); })) hide(fb);
+      regeo(u.edge,'O_Trim',d.W/3,1,d.D/4);
+      const sg=geo('O_Slab'); if(sg&&u.ghost&&!u.ghost.userData.lvGeo){ u.ghost.geometry=sg; u.ghost.userData.lvGeo=true; u.ghost.position.y+=.25; u.ghost.scale.set(d.W/3,1,d.D/4); } });
+    HZ.strips.forEach(s=>regeo(s.st,'O_Trim',(s.W+.1)/3,1.5,(s.D+.1)/4));
+    HZ.buttons.forEach(b=>regeo(b.cap,'O_ButtonCap'));
+    HZ.push.forEach(h=>regeo(h.vis,'O_Jet',2.1,4.4/6,2.1));
+    HZ.sink.forEach(h=>{ const u=h.g.userData, vis=u.fb; if(!vis) return;
+      if(h.look==='lily'){ if(wrap(vis,'O_LilyPad',c=>{ c.position.y=.09; c.scale.set(u.rr,1,u.rr); c.rotation.y=(h.r.x0*7.3+h.r.z0*3.1)%6.28; })) hide(vis);
+        if(u.fl&&regeo(u.fl,'O_Lotus',1.25,1.25,1.25)) u.fl.position.y=h.top-.01; }
+      else { const n=h.vcol===0xe8f2fa?'O_Sink_Snow':h.vcol===0x5a4a2a?'O_Sink_Mud':'O_Sink_Sand'; const d=bb(vis);
+        if(wrap(vis,n,c=>{ c.position.set(d.cx,d.top,d.cz); c.scale.set(d.W/3,1,d.D/3); c.rotation.y=0; })) hide(vis); } });
+    HZ.rollers.forEach(h=>{ if(h.look!=='snow'&&h.look!=='boulder') return; wrap(h.vis,h.look==='snow'?'O_Snowball':'O_Boulder',c=>c.scale.setScalar(h.rad))&&hide(h.vis); });
+    HZ.updrafts.forEach(h=>{ if(h.base&&wrap(h.base,'O_FanBase',c=>{ c.position.set(h.x,h.top,h.z); const bl=get('O_FanBlades'); if(bl){ bl.position.y=.1; c.add(bl); SPIN.push([bl,'y',9]); } })) hide(h.base);
+      regeo(h.cyl,'O_Jet',1.6,(h.h+2)/6,1.6); h.rings.forEach((r,i)=>{ if(regeo(r,'O_Swirl')){ r.rotation.set(0,i*1.3,0); SPIN.push([r,'y',2.2]); } }); });
+    HZ.geysers.forEach(h=>{ if(h.vent&&wrap(h.vent,'O_Geyser',c=>c.position.set(h.x,h.top,h.z))) hide(h.vent); regeo(h.jet,'O_Jet'); });
+    HZ.spikes.forEach(h=>{ const pl=h.sp.parent&&h.sp.parent.children[0]; if(!pl||pl===h.sp) return; const d=bb(pl);
+      if(wrap(pl,'O_SpikePlate',c=>{ c.position.set(d.cx,d.top-.06,d.cz); c.scale.set(d.W,1,d.D); })) hide(pl); });
+    (LV.belts||[]).forEach(b=>{ if(b.dressed||!b.r) return; b.dressed=true; const r=b.r, W=r.x1-r.x0, D=r.z1-r.z0, cx=(r.x0+r.x1)/2, cz=(r.z0+r.z1)/2;
+      const put=(n,x,y,z,ry,sz)=>{ const c=get(n); if(!c) return; c.position.set(x,y,z); c.rotation.y=ry; if(sz) c.scale.z=sz; LV.reg(c); };
+      if(b.axis==='z'){ put('O_BeltRail',r.x0+.11,b.top,cz,0,D); put('O_BeltRail',r.x1-.11,b.top,cz,0,D); for(const z of [r.z0+.2,r.z1-.2]) { const c=get('O_BeltRoller'); if(c){ c.position.set(cx,b.top-.22,z); c.scale.x=W-.3; LV.reg(c); SPIN.push([c,'x',b.spd/.3]); } } }
+      else { put('O_BeltRail',cx,b.top,r.z0+.11,Math.PI/2,W); put('O_BeltRail',cx,b.top,r.z1-.11,Math.PI/2,W); for(const x of [r.x0+.2,r.x1-.2]){ const c=get('O_BeltRoller'); if(c){ c.position.set(x,b.top-.22,cz); c.rotation.y=Math.PI/2; c.scale.x=D-.3; LV.reg(c); SPIN.push([c,'x',b.spd/.3]); } } } });
+    if(World.goal&&World.goal.orb&&regeo(World.goal.orb,'O_Gem')){ const m=World.goal.orb.material; m.emissiveIntensity=.32; m.flatShading=true; m.metalness=.55; m.roughness=.1; m.needsUpdate=true; }
+    World.root.traverse(o=>{ if(o.name==='RR_BREAKABLE') o.children.forEach(c=>{ if(c.isMesh&&c.geometry&&c.geometry.type==='TorusGeometry') regeo(c,'O_Halo'); }); });
   };
+  const SPIN=[]; LV.OBS.spin=SPIN;
+  const _hc=LV.hzClear; LV.hzClear=function(){ _hc(); SPIN.length=0; };
+  const _ht=LV.hzTick; LV.hzTick=function(dt){ _ht(dt); for(const [o,ax,v] of SPIN) o.rotation[ax]+=v*dt; for(const s of HZ.shots) if(s.m.userData.spin){ s.m.rotation.y+=dt*7; s.m.rotation.x+=dt*4; } };
 })();
 
 /* ---- lvx_run.js ---- */

@@ -1,7 +1,7 @@
 // ---------------- LVX mechanics: moving platforms, timed hazards, enemies ----------------
 (function(){
 const LV=window.LVX, TH=LV.TH, collider=LV.collider, reg=LV.reg, child=LV.child, fbBox=LV.fbBox, hsh=LV.hsh;
-const HZ={crumble:[],movers:[],lifts:[],retract:[],fire:[],spikes:[],push:[],crusher:[],guards:[],walkers:[],shooters:[],shots:[],bats:[],springs:[],bridges:[],blades:[]};
+const HZ={strips:[],crumble:[],movers:[],lifts:[],retract:[],fire:[],spikes:[],push:[],crusher:[],guards:[],walkers:[],shooters:[],shots:[],bats:[],springs:[],bridges:[],blades:[]};
 LV.HZ=HZ; LV.hzClear=()=>{ for(const k in HZ) HZ[k]=[]; };
 const per=(t,ph,P)=>(((t+ph)%P)+P)%P;
 LV.per=per;
@@ -9,7 +9,7 @@ const T=()=>LV.THEMES[LV.L.theme]||LV.THEMES.jungle;
 function glowMat(c){ const m=new THREE.MeshBasicMaterial({color:c}); m.userData.rr44=true; return m; }
 function mechVis(r,top,glow,kind){ const g=new THREE.Group(); const t=T();
   const b=fbBox(r.x0,r.x1,top-1.1,top,r.z0,r.z1,t.mech,t.mech); g.add(b); g.userData.fb=b;
-  const st=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.3,r.x1-r.x0-.5),.12,Math.max(.3,r.z1-r.z0-.5)),glowMat(glow||t.glow)); st.position.set((r.x0+r.x1)/2,top-.55,(r.z0+r.z1)/2); st.scale.set(1.02,1,1.02); g.add(st);
+  const st=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.3,r.x1-r.x0-.5),.12,Math.max(.3,r.z1-r.z0-.5)),glowMat(glow||t.glow)); st.position.set((r.x0+r.x1)/2,top-.55,(r.z0+r.z1)/2); st.scale.set(1.02,1,1.02); g.add(st); HZ.strips.push({st,W:r.x1-r.x0,D:r.z1-r.z0});
   return g; }
 // kit swap: replace a moving part's fallback with a Blender kit piece once the level art is loaded
 function kitSwap(holder,name,r,top){ LV.kitSwaps.push(()=>{ const m=LV.artMesh(name); if(!m) return; const fb=holder.userData.fb; if(fb) fb.visible=false;
@@ -181,7 +181,7 @@ LV.hzTick=function(dt){ LV.t+=dt; const t=LV.t, P=Player, p=P.pos;
     if(!P.dead&&Math.abs(p.x-wx)<1.05&&Math.abs(p.z-wz)<1.05&&p.y<w.y+1.3&&p.y+1.6>w.y) stompOrHurt(P,wx,w.y+.8,wz,w.y+.7,()=>{ w.dead=true; },w.armored&&w.ax); }
   for(const s of HZ.shooters){ if(s.dead){ s.g.visible=false; continue; } s.g.visible=true; s.g.position.y=s.y+Math.sin(t*2)*.2; if(s.md&&s.md.userData.extra){ try{ s.md.userData.extra(s.e,dt,t); }catch(_){} }
     const dist=Math.hypot(p.x-s.x,p.z-s.z); s.g.rotation.y=Math.atan2(p.x-s.x,p.z-s.z);
-    if(dist<16&&t-s.last>s.period){ s.last=t; const o=new THREE.Mesh(new THREE.SphereGeometry(.32,10,8),new THREE.MeshBasicMaterial({color:0xff6a3a})); o.material.userData.rr44=true; o.position.set(s.x,s.top+.8,s.z); reg(o);
+    if(dist<16&&t-s.last>s.period){ s.last=t; const o=new THREE.Mesh((LV.OBS&&LV.OBS.geo&&LV.OBS.geo('O_Bolt'))||new THREE.SphereGeometry(.32,10,8),new THREE.MeshBasicMaterial({color:0xff6a3a})); o.userData.spin=1; o.material.userData.rr44=true; o.position.set(s.x,s.top+.8,s.z); reg(o);
       HZ.shots.push({m:o,vx:s.ax==='x'?s.s*5.5:0,vz:s.ax==='z'?s.s*5.5:0,life:5}); }
     if(!P.dead&&Math.abs(p.x-s.x)<1.1&&Math.abs(p.z-s.z)<1.1&&Math.abs(p.y+.8-s.g.position.y)<1.2) stompOrHurt(P,s.x,s.g.position.y,s.z,s.g.position.y-.3,()=>{ s.dead=true; }); }
   for(let i=HZ.shots.length-1;i>=0;i--){ const o=HZ.shots[i]; o.life-=dt; o.m.position.x+=o.vx*dt; o.m.position.z+=o.vz*dt;

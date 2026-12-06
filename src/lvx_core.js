@@ -59,7 +59,7 @@ function artMesh(name){ const sc=ART.cur; const o=sc&&sc.getObjectByName(name); 
 function artApply(sc){ if(!sc||!LV.on) return; ART.cur=sc; LV.fallback.forEach(m=>m.visible=false);
   const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit','LV_Glow','LV_Foam'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
   g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back|Glow|Foam/.test(o.name+(o.parent&&o.parent.name)); } });
-  g.traverse(o=>{ if(o.isMesh&&/LV_Rocks|LV_Kit/.test(o.name+(o.parent&&o.parent.name))) detailMat(o.material); if(o.isMesh&&/LV_Floor/.test(o.name+(o.parent&&o.parent.name))) floorMat(o); });
+  g.traverse(o=>{ if(o.isMesh&&/LV_Rocks|LV_Kit/.test(o.name+(o.parent&&o.parent.name))) detailMat(o.material,/LV_Rocks/.test(o.name+(o.parent&&o.parent.name))?'rock':'kit'); if(o.isMesh&&/LV_Floor/.test(o.name+(o.parent&&o.parent.name))) floorMat(o); });
   reg(g); LV.artOn=true;
   // swap the moving parts' fallback visuals for the kit pieces
   LV.kitSwaps.forEach(f=>{ try{ f(); }catch(e){ console.warn('[LVX] kit',e); } }); }
@@ -85,7 +85,10 @@ diffuseColor.rgb*=.82+.3*flv; diffuseColor.rgb+=vec3(.55,.65,.7)*flr*.35+vec3(1.
 totalEmissiveRadiance*=.55+1.1*smoothstep(.3,.75,flv)+.6*flr;`:''));
   }; m.needsUpdate=true; }
 /* close-up grain for the baked level art: two octaves of triplanar value noise in world space (the bake is ~16 px/m) */
-function detailMat(m){ (Array.isArray(m)?m:[m]).forEach(mm=>{ if(!mm||mm.userData.lvDetail) return; mm.userData.lvDetail=true;
+function detailMat(m,kind){ const tier=(typeof GFX!=='undefined'&&GFX.tier)||'high', bump=tier!=='low', fine=tier==='high'||tier==='ultra';
+  (Array.isArray(m)?m:[m]).forEach(mm=>{ if(!mm||mm.userData.lvDetail) return; mm.userData.lvDetail=true;
+  /* high-end surface detail with no extra textures: triplanar value noise (3 octaves) for albedo grain + a macro tint,
+     ridged cracks on rock, and a bump normal from the noise gradient (finite differences, view-space). Phones on "low" skip the bump. */
   mm.onBeforeCompile=sh=>{
     sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
 varying vec3 vLvP; varying vec3 vLvN;`)
@@ -95,10 +98,20 @@ vLvP=(modelMatrix*vec4(transformed,1.0)).xyz; vLvN=normalize(mat3(modelMatrix)*o
 varying vec3 vLvP; varying vec3 vLvN;
 float lvH(vec2 p){ p=mod(p,289.0); return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float lvV(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(lvH(i),lvH(i+vec2(1.0,0.0)),f.x),mix(lvH(i+vec2(0.0,1.0)),lvH(i+vec2(1.0,1.0)),f.x),f.y); }
-float lvT(vec3 p,vec3 w){ return lvV(p.yz)*w.x+lvV(p.xz)*w.y+lvV(p.xy)*w.z; }`)
+float lvT(vec3 p,vec3 w){ return lvV(p.yz)*w.x+lvV(p.xz)*w.y+lvV(p.xy)*w.z; }
+float lvB(vec3 p,vec3 w){ float h=lvT(p*8.3,w)*.6+lvT(p*23.0,w)*.4;${kind==='rock'?' h-=.9*pow(1.0-abs(2.0*lvT(p*1.7,w)-1.0),6.0);':''} return h; }`)
       .replace('#include <map_fragment>',`#include <map_fragment>
-{ vec3 w=abs(vLvN); w/=(w.x+w.y+w.z+1e-4); float d=lvT(vLvP*2.7,w)*.55+lvT(vLvP*8.3,w)*.45; diffuseColor.rgb*=.84+.32*d; }`);
-  }; mm.needsUpdate=true; }); }
+{ vec3 w=abs(vLvN); w=w*w*w; w/=(w.x+w.y+w.z+1e-4);
+  float d=lvT(vLvP*2.7,w)*.5+lvT(vLvP*8.3,w)*.3${fine?'+lvT(vLvP*23.0,w)*.2':'+.1'};
+  float mac=lvT(vLvP*.21,w);
+  diffuseColor.rgb*=(.82+.36*d)*(.9+.2*mac);${kind==='rock'?`
+  float cr=pow(1.0-abs(2.0*lvT(vLvP*1.7,w)-1.0),6.0); diffuseColor.rgb*=1.0-.38*cr;`:''} }`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+${bump?`{ vec3 w=abs(vLvN); w=w*w*w; w/=(w.x+w.y+w.z+1e-4); float e=.035;
+  float h0=lvB(vLvP,w); vec3 g=vec3(lvB(vLvP+vec3(e,0.,0.),w)-h0, lvB(vLvP+vec3(0.,e,0.),w)-h0, lvB(vLvP+vec3(0.,0.,e),w)-h0)/e;
+  vec3 gv=(viewMatrix*vec4(g,0.)).xyz; normal=normalize(normal-${kind==='rock'?'.05':'.03'}*(gv-dot(gv,normal)*normal)); }`:''}`);
+  }; mm.customProgramCacheKey=()=>'lvd'+(kind||'')+tier; mm.needsUpdate=true; }); }
+LV.detailMat=detailMat;
 
 // ---------------- the builder: a cursor that walks the level ----------------
 const DIRS={E:{ax:'x',s:1},W:{ax:'x',s:-1},N:{ax:'z',s:-1}};

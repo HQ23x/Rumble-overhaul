@@ -21,7 +21,7 @@ LVX.level('1-1',{name:'1-1 Canopy Steps',sub:'Bounce up to the treetops',theme:'
     B.plat(6,{gap:2.6,kind:'ledge',w:4}); B.bat(1.6,2.4,{wait:true});
     B.plat(5,{gap:3,dy:1.4,kind:'ledge',w:4}).apples(2);
     B.spring(-1.3);
-    B.plat(8,{gap:4,dy:3.6,kind:'pad',w:6}); B.walker(-6,-1.5,{model:'beetle',armored:true,spd:1.6});
+    B.plat(10,{gap:4,dy:3.6,kind:'pad',w:6}); B.walker(-6,-3.5,{model:'beetle',armored:true,spd:1.6});   /* clear of the mushroom landing */
     B.cp(-2);                                                                       // CP2
     // optional: a high branch with the golden apple (a mushroom on the pad's back corner)
     B.branch(B=>{ B.c.lat=-1.8; B.spring(-6.5); const p=B.pt(-6.5,-1.8); B.c.x=p.x; B.c.z=p.z; B.dir('N'); B.c.lat=0; B.plat(3,{gap:1.2,dy:5.2,kind:'ledge',w:3,apples:false}); B.relic(-1.5); B.apples(2,{h:.6}); });

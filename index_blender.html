@@ -17717,7 +17717,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
 // ---------------- tick ----------------
 function aabbHit(cx,cy0,cy1,cz,hw,hd){ const p=Player.pos; return Math.abs(p.x-cx)<hw+.4&&Math.abs(p.z-cz)<hd+.4&&p.y<cy1&&p.y+1.6>cy0; }
 function stompOrHurt(P,ex,ey,ez,top,onKill,armored){ const p=P.pos;
-  if(P.vel.y<0&&p.y>top-.2){ if(armored){ P.vel.y=9; P.grounded=false; return false; } onKill(); P.vel.y=11.5; P.grounded=false; try{ Audio2.bounce(); Particles.spawn(ex,ey,ez,0xffe080,14,{spd:5}); Game.camShake(.15); }catch(_){} return true; }
+  if(P.vel.y<0&&p.y>top-.2){ if(armored){ P.vel.y=9; P.grounded=false; /* armored: bounce off over the shell along the lane, never stay on top */ const ax=armored==='z'?'z':'x', d=p[ax]-(ax==='x'?ex:ez), sg=Math.abs(P.vel[ax])>1?Math.sign(P.vel[ax]):(Math.sign(d)||1); P.vel[ax]=sg*6.5; return false; } onKill(); P.vel.y=11.5; P.grounded=false; try{ Audio2.bounce(); Particles.spawn(ex,ey,ez,0xffe080,14,{spd:5}); Game.camShake(.15); }catch(_){} return true; }
   if(P.spinning){ onKill(); try{ Particles.spawn(ex,ey,ez,0xffe080,14,{spd:6}); Audio2.noise(.15,.3,600); }catch(_){} return true; }
   P.hurt({x:Math.sign(p.x-ex)||1,z:Math.sign(p.z-ez)||0}); return false; }
 LV.hzTick=function(dt){ LV.t+=dt; const t=LV.t, P=Player, p=P.pos;
@@ -17758,7 +17758,7 @@ LV.hzTick=function(dt){ LV.t+=dt; const t=LV.t, P=Player, p=P.pos;
     if(w.hop){ w.vy-=30*dt; w.y+=w.vy*dt; if(w.y<=w.top){ w.y=w.top; w.vy=w.hop; } } else w.y=w.top;
     const wx=w.ax==='x'?w.pos:w.other, wz=w.ax==='z'?w.pos:w.other; w.g.position.set(wx,w.y,wz); w.g.rotation.y=w.ax==='x'?(w.dir>0?Math.PI/2:-Math.PI/2):(w.dir>0?0:Math.PI); w.e.state=near?'charge':'walk';
     if(w.md&&w.md.userData.extra){ try{ w.md.userData.extra(w.e,dt,t); }catch(_){} }
-    if(!P.dead&&Math.abs(p.x-wx)<1.05&&Math.abs(p.z-wz)<1.05&&p.y<w.y+1.3&&p.y+1.6>w.y) stompOrHurt(P,wx,w.y+.8,wz,w.y+.7,()=>{ w.dead=true; },w.armored); }
+    if(!P.dead&&Math.abs(p.x-wx)<1.05&&Math.abs(p.z-wz)<1.05&&p.y<w.y+1.3&&p.y+1.6>w.y) stompOrHurt(P,wx,w.y+.8,wz,w.y+.7,()=>{ w.dead=true; },w.armored&&w.ax); }
   for(const s of HZ.shooters){ if(s.dead){ s.g.visible=false; continue; } s.g.visible=true; s.g.position.y=s.y+Math.sin(t*2)*.2; if(s.md&&s.md.userData.extra){ try{ s.md.userData.extra(s.e,dt,t); }catch(_){} }
     const dist=Math.hypot(p.x-s.x,p.z-s.z); s.g.rotation.y=Math.atan2(p.x-s.x,p.z-s.z);
     if(dist<16&&t-s.last>s.period){ s.last=t; const o=new THREE.Mesh(new THREE.SphereGeometry(.32,10,8),new THREE.MeshBasicMaterial({color:0xff6a3a})); o.material.userData.rr44=true; o.position.set(s.x,s.top+.8,s.z); reg(o);
@@ -18252,7 +18252,7 @@ LVX.level('1-1',{name:'1-1 Canopy Steps',sub:'Bounce up to the treetops',theme:'
     B.plat(6,{gap:2.6,kind:'ledge',w:4}); B.bat(1.6,2.4,{wait:true});
     B.plat(5,{gap:3,dy:1.4,kind:'ledge',w:4}).apples(2);
     B.spring(-1.3);
-    B.plat(8,{gap:4,dy:3.6,kind:'pad',w:6}); B.walker(-6,-1.5,{model:'beetle',armored:true,spd:1.6});
+    B.plat(10,{gap:4,dy:3.6,kind:'pad',w:6}); B.walker(-6,-3.5,{model:'beetle',armored:true,spd:1.6});   /* clear of the mushroom landing */
     B.cp(-2);                                                                       // CP2
     // optional: a high branch with the golden apple (a mushroom on the pad's back corner)
     B.branch(B=>{ B.c.lat=-1.8; B.spring(-6.5); const p=B.pt(-6.5,-1.8); B.c.x=p.x; B.c.z=p.z; B.dir('N'); B.c.lat=0; B.plat(3,{gap:1.2,dy:5.2,kind:'ledge',w:3,apples:false}); B.relic(-1.5); B.apples(2,{h:.6}); });
@@ -18597,7 +18597,7 @@ LVX.level('3-3',{name:'3-3 Scrapline Gauntlet',sub:'Count the beat, cross on the
     B.phase(3,{gap:2.4,dy:.6,period:3.2,on:2,phase:-1,w:3});
     B.plat(3,{gap:2.4,kind:'metal',w:3});                                   // solid footing: never wait for a gear on a blinking tile
     B.orbit(3,{gap:2.6,r:2.4,spd:.9,w:3});
-    B.plat(10,{gap:2.6,dy:.4,kind:'metal',w:7}); B.walker(-8,-2,{model:'beetle',armored:true,spd:1.7}); B.cp(-3);          // CP3
+    B.plat(12,{gap:2.6,dy:.4,kind:'metal',w:7}); B.walker(-8,-5,{model:'beetle',armored:true,spd:1.7}); B.cp(-2.5);          // CP3
     // optional: the golden apple on a blinking stack behind the pad
     B.branch(B=>{ B.phase(3,{gap:-7,dy:2.2,period:3,on:2,w:3,off:-6,apples:false}); B.phase(3,{gap:.5,dy:1.6,period:3,on:2,phase:-1,w:3,off:-6,apples:false}); B.relic(-1.5,{off:-6}); });
     // ---- D: north: blinking platforms with presses and rivets together

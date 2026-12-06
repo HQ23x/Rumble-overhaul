@@ -26,7 +26,7 @@ LVX.level('3-3',{name:'3-3 Scrapline Gauntlet',sub:'Count the beat, cross on the
     B.phase(3,{gap:2.4,dy:.6,period:3.2,on:2,phase:-1,w:3});
     B.plat(3,{gap:2.4,kind:'metal',w:3});                                   // solid footing: never wait for a gear on a blinking tile
     B.orbit(3,{gap:2.6,r:2.4,spd:.9,w:3});
-    B.plat(10,{gap:2.6,dy:.4,kind:'metal',w:7}); B.walker(-8,-2,{model:'beetle',armored:true,spd:1.7}); B.cp(-3);          // CP3
+    B.plat(12,{gap:2.6,dy:.4,kind:'metal',w:7}); B.walker(-8,-5,{model:'beetle',armored:true,spd:1.7}); B.cp(-2.5);          // CP3
     // optional: the golden apple on a blinking stack behind the pad
     B.branch(B=>{ B.phase(3,{gap:-7,dy:2.2,period:3,on:2,w:3,off:-6,apples:false}); B.phase(3,{gap:.5,dy:1.6,period:3,on:2,phase:-1,w:3,off:-6,apples:false}); B.relic(-1.5,{off:-6}); });
     // ---- D: north: blinking platforms with presses and rivets together

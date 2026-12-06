@@ -137,7 +137,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
 // ---------------- tick ----------------
 function aabbHit(cx,cy0,cy1,cz,hw,hd){ const p=Player.pos; return Math.abs(p.x-cx)<hw+.4&&Math.abs(p.z-cz)<hd+.4&&p.y<cy1&&p.y+1.6>cy0; }
 function stompOrHurt(P,ex,ey,ez,top,onKill,armored){ const p=P.pos;
-  if(P.vel.y<0&&p.y>top-.2){ if(armored){ P.vel.y=9; P.grounded=false; return false; } onKill(); P.vel.y=11.5; P.grounded=false; try{ Audio2.bounce(); Particles.spawn(ex,ey,ez,0xffe080,14,{spd:5}); Game.camShake(.15); }catch(_){} return true; }
+  if(P.vel.y<0&&p.y>top-.2){ if(armored){ P.vel.y=9; P.grounded=false; /* armored: bounce off over the shell along the lane, never stay on top */ const ax=armored==='z'?'z':'x', d=p[ax]-(ax==='x'?ex:ez), sg=Math.abs(P.vel[ax])>1?Math.sign(P.vel[ax]):(Math.sign(d)||1); P.vel[ax]=sg*6.5; return false; } onKill(); P.vel.y=11.5; P.grounded=false; try{ Audio2.bounce(); Particles.spawn(ex,ey,ez,0xffe080,14,{spd:5}); Game.camShake(.15); }catch(_){} return true; }
   if(P.spinning){ onKill(); try{ Particles.spawn(ex,ey,ez,0xffe080,14,{spd:6}); Audio2.noise(.15,.3,600); }catch(_){} return true; }
   P.hurt({x:Math.sign(p.x-ex)||1,z:Math.sign(p.z-ez)||0}); return false; }
 LV.hzTick=function(dt){ LV.t+=dt; const t=LV.t, P=Player, p=P.pos;
@@ -178,7 +178,7 @@ LV.hzTick=function(dt){ LV.t+=dt; const t=LV.t, P=Player, p=P.pos;
     if(w.hop){ w.vy-=30*dt; w.y+=w.vy*dt; if(w.y<=w.top){ w.y=w.top; w.vy=w.hop; } } else w.y=w.top;
     const wx=w.ax==='x'?w.pos:w.other, wz=w.ax==='z'?w.pos:w.other; w.g.position.set(wx,w.y,wz); w.g.rotation.y=w.ax==='x'?(w.dir>0?Math.PI/2:-Math.PI/2):(w.dir>0?0:Math.PI); w.e.state=near?'charge':'walk';
     if(w.md&&w.md.userData.extra){ try{ w.md.userData.extra(w.e,dt,t); }catch(_){} }
-    if(!P.dead&&Math.abs(p.x-wx)<1.05&&Math.abs(p.z-wz)<1.05&&p.y<w.y+1.3&&p.y+1.6>w.y) stompOrHurt(P,wx,w.y+.8,wz,w.y+.7,()=>{ w.dead=true; },w.armored); }
+    if(!P.dead&&Math.abs(p.x-wx)<1.05&&Math.abs(p.z-wz)<1.05&&p.y<w.y+1.3&&p.y+1.6>w.y) stompOrHurt(P,wx,w.y+.8,wz,w.y+.7,()=>{ w.dead=true; },w.armored&&w.ax); }
   for(const s of HZ.shooters){ if(s.dead){ s.g.visible=false; continue; } s.g.visible=true; s.g.position.y=s.y+Math.sin(t*2)*.2; if(s.md&&s.md.userData.extra){ try{ s.md.userData.extra(s.e,dt,t); }catch(_){} }
     const dist=Math.hypot(p.x-s.x,p.z-s.z); s.g.rotation.y=Math.atan2(p.x-s.x,p.z-s.z);
     if(dist<16&&t-s.last>s.period){ s.last=t; const o=new THREE.Mesh(new THREE.SphereGeometry(.32,10,8),new THREE.MeshBasicMaterial({color:0xff6a3a})); o.material.userData.rr44=true; o.position.set(s.x,s.top+.8,s.z); reg(o);

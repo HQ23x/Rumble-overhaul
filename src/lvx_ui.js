@@ -47,7 +47,8 @@ const css=`
 .ux-item:hover::after,.ux-item:focus-visible::after,.ux-item.sel::after{ height:60%; }
 .ux-item.pri i{ background:linear-gradient(180deg,#ffd77a,var(--ux-acc2)); box-shadow:0 6px 16px rgba(255,140,50,.4); color:#2b1300; }
 .ux-item.pri b{ font-size:21px; }
-/* ---------- main menu ---------- */
+/* ---------- main menu: a still picture (owner: no moving map behind the home screen for now) ---------- */
+body.ux-still #menu,body.ux-still #levels,body.ux-still #settings,body.ux-still #how{ background:#0b1020 var(--ux-bgimg) center 45%/cover no-repeat!important; }
 .ux-menu .ux-scrim{ position:absolute; inset:0; background:linear-gradient(90deg,rgba(6,10,22,.86) 0%,rgba(6,10,22,.62) 30%,rgba(6,10,22,0) 58%),linear-gradient(0deg,rgba(6,10,22,.55),transparent 30%); pointer-events:none; }
 .ux-menu .ux-left{ position:absolute; left:calc(var(--ux-pad) + 10px); top:0; bottom:0; width:min(330px,42vw); display:flex; flex-direction:column; justify-content:center; gap:clamp(10px,3vh,26px); }
 .ux-logo{ line-height:.84; }
@@ -438,10 +439,14 @@ function tick(now){ requestAnimationFrame(tick); if(!S.fps||!fm) return; fN++; i
     fm.children[1].textContent=Math.round(f)+' FPS'; fm.children[2].textContent=({low:'Low',med:'Medium',high:'High',ultra:'Ultra'})[(window.GFX&&GFX.tier)||'high']||'';
     fm.children[0].style.background=f>=50?'#6ff0a0':f>=30?'#ffc145':'#ff5d6c'; fm.children[0].style.color=fm.children[0].style.background; } }
 
+function still(){ document.body.classList.toggle('ux-still',Game.state==='menu'); }
 function init(){
+  document.documentElement.style.setProperty('--ux-bgimg',`url('assets/ui/menu_bg.jpg?v=${window.ASSET_VER||''}')`);
+  if(window.RR44) RR44.menuWorld=true;   /* never build level 1 behind the menu */
+  { let wrapped=false; const wrap=()=>{ if(wrapped) return; let r=null; try{ r=renderer; }catch(_){} if(!r||!r.render) return setTimeout(wrap,200); wrapped=true; const R=r.render.bind(r); r.render=function(sc,c){ if(Game.state==='menu') return; return R(sc,c); }; }; wrap(); }
   { const q=$('quality'); if(q){ const N={auto:'Auto',low:'Low',med:'Medium',high:'High',ultra:'Ultra'}; [...q.options].forEach(o=>{ if(N[o.value]) o.textContent=N[o.value]; }); } }
-  const _ss=Game.showScreen.bind(Game); Game.showScreen=function(id){ const r=_ss(id); render(id); if(id==null) blur(); return r; };
-  ['menu','levels','settings','how','pause','complete','gameover'].forEach(id=>{ const s=$(id); if(s&&!s.classList.contains('hidden')) render(id); });
+  const _ss=Game.showScreen.bind(Game); Game.showScreen=function(id){ const r=_ss(id); still(); render(id); if(id==null) blur(); return r; };
+  still(); ['menu','levels','settings','how','pause','complete','gameover'].forEach(id=>{ const s=$(id); if(s&&!s.classList.contains('hidden')) render(id); });
   try{ meter(); }catch(_){} requestAnimationFrame(tick); }
 if(document.readyState==='loading') addEventListener('DOMContentLoaded',init); else init();
 })();

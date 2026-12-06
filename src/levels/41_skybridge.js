@@ -9,7 +9,7 @@ LVX.level('4-1',{name:'4-1 Skybridge Rise',sub:'Ride the wind to the top',theme:
     B.plat(12,{kind:'pad',w:9}).apples(4);
     B.plat(6,{gap:2.4,kind:'ledge',w:5}).apples(2);
     B.plat(8,{gap:2.4,dy:.6,kind:'pad',w:7}); B.updraft(-2,{h:8});
-    B.plat(8,{gap:.8,dy:6.6,kind:'pad',w:7}).apples(3); B.walker(-6,-2,{model:'puffmoth',spd:1.6}); B.cp(-3);                  // CP1
+    B.plat(8,{gap:.8,dy:6.6,kind:'pad',w:7}).apples(3); B.cp(-6.4); B.walker(-3.6,-.6,{model:'sheep',spd:1.6});                  // CP1
     // ---- B: east along the cloud bridge; gusts blow toward the drop
     B.turn('E',{gap:2.4,dy:.4,size:8});
     B.plat(5,{kind:'cloud',w:5});

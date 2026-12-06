@@ -10,7 +10,7 @@ LVX.level('4-2',{name:'4-2 Storm Relic Run',sub:'Dodge the dive, outrun the brid
     B.plat(5,{gap:2.6,dy:.4,kind:'cloud',w:4});
     B.plat(5,{gap:2.6,dy:.6,kind:'cloud',w:4}).apples(2);
     B.plat(10,{gap:2.6,dy:.4,kind:'pad',w:6}); B.diver(-5,{model:'owl'}); B.apples(3);
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:7}); B.walker(-7,-2,{model:'puffmoth',spd:1.8}); B.cp(-3);                          // CP1
+    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:7}); B.walker(-7,-2,{model:'sheep',spd:1.8}); B.cp(-3);                          // CP1
     // ---- B: north, blinking storm clouds
     B.turn('N',{gap:2.4,size:7});
     B.phase(3,{gap:2.4,period:3,on:2,phase:0,w:3,color:0xc8d0e0,glow:0xfff4a0});

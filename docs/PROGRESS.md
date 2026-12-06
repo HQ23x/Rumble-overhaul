@@ -124,3 +124,15 @@ Dressing: floor props are capped by real size (14 m near the lanes, 26 m far awa
 - Jump pads up to 2.8 m across (were 1.7 m), trigger radius matches.
 - Edge guard: you can't walk off into a deadly drop any more; landing grace .34 m. Intentional drops to a lower platform still work.
 - UI v3: menu, level select (world rail + cards), settings (tabs, segmented graphics, FPS), How to Play, pause panel, results card, game over, HUD + touch restyle (src/lvx_ui.js).
+
+## Lane lock (2026-12-06, fifth request)
+
+- Side-view (east–west) paths: forward/back only, held on the centre line, so you can't fall off the near/far side. Forward paths keep left/right. Pads and branch paths stay free.
+- Side-lane pickups/crates on the centre line, crates never stacked there (3-1 had a 3.2 m crate wall). Bot spins crates and shooters in its way (1-1's owl shooter on the path).
+- Bot suite: all 23 finish.
+
+## New enemies, batch 5 (2026-12-06)
+
+- TRELLIS (multi-view: front/side/back from reference/Enemies) → clean_enemies.py → polish_enemies.py → rig_enemies.py: **boltbot** (stiff robot march, zap), **buzzdrone** (spinning rotors, lunge), **sheep** (bouncy trot, horn ram; cleaner turns it 180°).
+- Factory levels: walkers are boltbots (armoured ones = spin only), shooters are buzzdrones. Sky levels: walkers are sheep. 4-1: the checkpoint moved to the landing side, the sheep patrols the far end.
+- Kite and soldier: the free ZeroGPU quota ran out after three models; run `enemy_models/generate_queue.sh` again after the reset (it skips finished ones).

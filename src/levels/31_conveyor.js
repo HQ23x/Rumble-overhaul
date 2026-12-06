@@ -10,13 +10,13 @@ LVX.level('3-1',{name:'3-1 Conveyor Works',sub:'Ride the belts, mind the presses
     B.belt(12,{gap:2.2,way:'against',spd:3,w:5}); B.apples(4);
     B.plat(5,{gap:2.4,dy:.6,kind:'metal',w:5});
     B.belt(14,{gap:2.4,way:'with',spd:4.5,w:5}); B.crusher(-8,{phase:0}); B.apples(4);
-    B.plat(10,{gap:2.8,dy:.6,kind:'metal',w:7}); B.walker(-8,-2,{model:'beetle',armored:true,spd:1.5}); B.cp(-3);              // CP1
+    B.plat(10,{gap:2.8,dy:.6,kind:'metal',w:7}); B.walker(-8,-2,{model:'boltbot',armored:true,spd:1.5}); B.cp(-3);              // CP1
     // ---- B: north along the sorting line: belts push toward the edge
     B.turn('N',{gap:2.2,dy:.6,size:7});
     B.belt(10,{way:'east',spd:2.6,w:5}); B.apples(3);
     B.plat(4,{gap:2.4,dy:.6,kind:'metal',w:4});
     B.belt(10,{gap:2.4,way:'west',spd:3,w:5}); B.apples(3);
-    B.plat(6,{gap:2.4,dy:.6,kind:'metal',w:5}); B.shooter(-2,{model:'drone',h:1.6,period:3});
+    B.plat(6,{gap:2.4,dy:.6,kind:'metal',w:5}); B.shooter(-2,{model:'buzzdrone',h:1.6,period:3});
     B.belt(12,{gap:2.4,way:'against',spd:3.4,w:5}); B.spikes(-6,2,{phase:.8}); B.apples(3);
     B.plat(9,{gap:2.4,dy:.6,kind:'metal',w:8}).crate('mystery',-4,{off:-2.5}); B.cp(-3);                                    // CP2
     // ---- C: east on the upper line: a lift, then barrels riding the belt at you
@@ -25,7 +25,7 @@ LVX.level('3-1',{name:'3-1 Conveyor Works',sub:'Ride the belts, mind the presses
     B.plat(5,{gap:2.4,dy:.2,kind:'metal',w:5}).apples(2);
     B.belt(16,{gap:2.4,way:'with',spd:3,w:5}); B.roller(-15,-1,{look:'barrel',r:.6,period:3.4}); B.apples(4);
     B.mover(4,{gap:2.6,amp:2.4,spd:1.1,w:4});
-    B.plat(10,{gap:2.6,dy:.4,kind:'metal',w:7}); B.walker(-8,-2,{model:'drone',spd:2.2}); B.cp(-3);                         // CP3
+    B.plat(10,{gap:2.6,dy:.4,kind:'metal',w:7}); B.walker(-8,-2,{model:'boltbot',spd:2.2}); B.cp(-3);                         // CP3
     // optional: the golden apple on a gantry above the line (double jump from the pad's back)
     B.branch(B=>{ B.plat(4,{gap:-8,dy:3.2,kind:'metal',w:3,off:-6,apples:false}); B.relic(-2,{off:-6}); B.apples(2,{off:-6}); });
     // ---- D: north through the press hall

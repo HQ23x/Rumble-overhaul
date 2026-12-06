@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-08c';
+window.ASSET_VER='2026-12-08d';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -17647,7 +17647,11 @@ function Builder(L){
   B.crate=(type,a,o)=>{ o=o||{}; const p=B.pt(a==null?-B.last.len/2:a,(o.off!=null?o.off:B.c.lat)); elevCrate(type,p.x,-p.z,(o.y!=null?o.y:B.last.top)+(o.stack||0)*1.6); return B; };
   B.relic=(a,o)=>{ o=o||{}; const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:(o.y!=null?o.y:B.last.top)+1.4,kind:'relic'}); return B; };
   // ---- checkpoint on the current platform
-  B.cp=(a)=>{ const p=B.pt(a==null?-Math.min(2,B.last.len/2):a,B.c.lat); const c={x:p.x,z:p.z,top:B.last.top,crate:elevCrate('checkpoint',p.x,-p.z,B.last.top)}; LV.cps.push(c); LV.route[LV.route.length-1].cp=LV.cps.length; return B; };
+  B.cp=(a)=>{ const p=B.pt(a==null?-Math.min(2,B.last.len/2):a,B.c.lat); const c={x:p.x,z:p.z,top:B.last.top,crate:elevCrate('checkpoint',p.x,-p.z,B.last.top)}; LV.cps.push(c); LV.route[LV.route.length-1].cp=LV.cps.length;
+    // keep patrols off the respawn spot: a walker on this platform whose beat covers the checkpoint keeps to the roomier side
+    (LV.HZ.walkers||[]).forEach(g=>{ if(Math.abs(g.top-c.top)>.4) return; const al=g.ax==='x'?c.x:c.z, ot=g.ax==='x'?c.z:c.x; if(Math.abs(g.other-ot)>2.5||al<g.a-2||al>g.b+2) return;
+      const lo=(al-2.2)-g.a, hi=g.b-(al+2.2); if(lo>=hi&&lo>=1){ g.b=al-2.2; } else if(hi>=1){ g.a=al+2.2; } else return; g.pos=(g.a+g.b)/2; });
+    return B; };
   B.goal=(a)=>{ const p=B.pt(a==null?-B.last.len/2:a,B.c.lat); LV.goal={x:p.x,z:p.z,top:B.last.top,r:B.last.r}; B.wp(a==null?-B.last.len/2:a,B.c.lat,B.last.top); return B; };
   // ---- side branch: build an optional bit (secret alcove, upper route) with a copy of the cursor; it is not on the bot route
   B.branch=(fn)=>{ const save=JSON.parse(JSON.stringify(B.c)), rl=LV.route.length, seg=B.seg, last=B.last; fn(B); LV.route.length=rl; Object.assign(B.c,save); B.seg=seg; B.last=last; return B; };
@@ -18033,6 +18037,8 @@ LV.setDark=function(on){ if(LV.darkLight){ LV.darkLight.parent&&LV.darkLight.par
   if(LV.darkSaved){ LV.darkSaved.forEach(([l,i])=>l.intensity=i); LV.darkSaved=null; }
   if(!on) return; LV.darkSaved=[]; scene.traverse(o=>{ if(o.isLight&&!o.userData.lvxLamp){ LV.darkSaved.push([o,o.intensity]); o.intensity*=o.isAmbientLight||o.isHemisphereLight?.32:.22; } });
   const l=new THREE.PointLight(0xffe0a0,2.4,22,1.6); l.userData.lvxLamp=true; scene.add(l); LV.darkLight=l; };
+// signature of the current lighting: if the engine resets lights (respawn, level start) the mood is re-applied
+LV.moodSigNow=function(){ let d=LV._dl; if(!d||!d.parent){ d=null; scene.traverse(o=>{ if(!d&&o.isDirectionalLight&&!o.userData.lvxLamp) d=o; }); LV._dl=d; } return (d?d.intensity.toFixed(3)+d.color.getHexString():'')+renderer.toneMappingExposure.toFixed(3); };
 // per-level mood: {top,hor,bot,sun (sky colours), fog, light (multiplier), tint (hex for the key lights), stars (0..1), exp}
 LV.setMood=function(m){ const S=LV.moodSaved; if(S){ S.lights.forEach(([l,i,c])=>{ l.intensity=i; l.color.setHex(c); }); S.sky.forEach(([u,k,v])=>{ if(u[k].value.isColor) u[k].value.copy(v); else u[k].value=v; }); if(S.fog&&scene.fog) scene.fog.color.copy(S.fog); if(S.bg&&scene.background&&scene.background.isColor) scene.background.copy(S.bg); if(S.exp!=null) renderer.toneMappingExposure=S.exp; LV.moodSaved=null; }
   if(!m) return; const N={lights:[],sky:[],fog:scene.fog?scene.fog.color.clone():null,bg:scene.background&&scene.background.isColor?scene.background.clone():null,exp:renderer.toneMappingExposure}; LV.moodSaved=N;
@@ -18206,7 +18212,7 @@ function fallTick(){ const P=Player, p=P.pos; if(P.grounded&&P.standingOn) LV.la
 const _bl=buildLevel; buildLevel=function(idx){ LV.on=isLV(idx);
   // the old RR45 corridor plan (darts, pistons, clouds, beats, lava, dark, padSink, arena lock-ins…) must not touch LVX levels
   const PL=(window.RR44&&RR44.x45&&RR44.x45.PLAN)||null, pk=LV.on&&L0(idx)?keyOf2(L0(idx)):null, saved=PL&&pk?PL[pk]:undefined; if(PL&&pk) PL[pk]={};
-  let r; try{ r=_bl.apply(this,arguments); } finally { if(PL&&pk){ if(saved===undefined) delete PL[pk]; else PL[pk]=saved; } } try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} try{ (LV.envHidden||[]).forEach(o=>o.visible=true); LV.envHidden=[]; if(LV.on){ const env=scene.getObjectByName('RR44_ENVIRONMENT'); env&&env.children.forEach(o=>{ if(o.isMesh&&o.visible&&o.material&&o.material.type==='MeshStandardMaterial'){ o.visible=false; LV.envHidden.push(o); } }); } }catch(e){} // the corridor terrain (dunes/ridges along x=0) cuts into LVX levels; LVX art has its own floor + backdrop try{ LV.setMood&&LV.setMood(LV.on?(LV.defs[LV.key]||{}).mood:null); }catch(e){ console.warn("[LVX] mood",e); } if(!LV.on) return r;
+  let r; try{ r=_bl.apply(this,arguments); } finally { if(PL&&pk){ if(saved===undefined) delete PL[pk]; else PL[pk]=saved; } } try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} try{ (LV.envHidden||[]).forEach(o=>o.visible=true); LV.envHidden=[]; if(LV.on){ const env=scene.getObjectByName('RR44_ENVIRONMENT'); env&&env.children.forEach(o=>{ if(o.isMesh&&o.visible&&o.material&&o.material.type==='MeshStandardMaterial'){ o.visible=false; LV.envHidden.push(o); } }); } }catch(e){} /* the corridor terrain (dunes/ridges along x=0) cuts into LVX levels; LVX art has its own floor + backdrop */ try{ LV.setMood&&LV.setMood(null); LV.moodCur=null; LV.moodPending=LV.on?((LV.defs[LV.key]||{}).mood||null):null; }catch(e){ console.warn("[LVX] mood",e); } if(!LV.on) return r;
   try{ const keep=LV.keep; if(World.goal&&World.goal.mesh){ keep.add(World.goal.mesh); World.goal.mesh.position.set(LV.goal.x,LV.goal.top,LV.goal.z); World.goal.z=LV.goal.z; }
     (World.crates||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); (World.collectibles||[]).forEach(c=>c.mesh&&keep.add(c.mesh));
     World.root.children.slice().forEach(ch=>{ if(!keep.has(ch)&&!(ch.isInstancedMesh&&ch.userData.rr44&&!ch.userData.rr45)) World.root.remove(ch); });
@@ -18222,13 +18228,14 @@ if(typeof startFlyover==='function'){ const f=startFlyover; startFlyover=functio
 if(typeof lateralLimit==='function'){ const f=lateralLimit; lateralLimit=function(){ if(LV.on) return 1e4; return f.apply(this,arguments); }; }
 if(typeof hasSupportAt==='function'){ const f=hasSupportAt; hasSupportAt=function(){ if(LV.on) return true; return f.apply(this,arguments); }; }
 const _bcl=buildCampaignLevel; buildCampaignLevel=function(idx,L){ if(L&&L.lvx&&LV.defs[keyOf2(L)]) return LV.build(L); return _bcl.apply(this,arguments); };
-const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); if(LV.on&&Game.state==='play'){ try{ LV.hzTick(dt); cpTick(); fallTick(); }catch(e){ console.warn('[LVX] tick',e); } }
+const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); if(LV.on&&Game.state==='play'){ if(LV.moodPending){ LV.moodCur=LV.moodPending; LV.moodPending=null; LV.moodSig=null; } if(LV.moodCur&&LV.moodSigNow()!==LV.moodSig){ try{ LV.moodSaved=null; LV.setMood(LV.moodCur); LV.moodSig=LV.moodSigNow(); }catch(e){} } try{ LV.hzTick(dt); cpTick(); fallTick(); }catch(e){ console.warn('[LVX] tick',e); } }
   if(LV.on&&(Game.state==='play'||Game.state==='complete')) LV.camUpdate(dt); return r; };
 // sideways touch-stick damping workaround (as GB13): the engine damps vel.x when no left/right KEY is held
 const _up=updatePlayer; updatePlayer=function(dt){ if(!LV.on) return _up.apply(this,arguments); const l=Input.left, r=Input.right; if(Math.abs(Input.ax||0)>.18){ Input.left=null; Input.right=null; } const res=_up.apply(this,arguments); Input.left=l; Input.right=r; return res; };
 const _rs=Game.respawn.bind(Game); Game.respawn=function(){ const r=_rs.apply(this,arguments); if(!LV.on) return r;
   const c=LV.cpCur, st=LV.route[0]; const x=c?c.x:st?st.x:0, z=c?c.z:st?st.z:-2, y=c?c.top:(st?(typeof st.y==='function'?st.y():st.y):0);
-  Player.pos.set(x,y+.05,z); Player.vel.set(0,0,0); LV.lastY=y; LV.dying=false; LV.hzReset(); cam.init=false; LV.zone=null; return r; };
+  Player.pos.set(x,y+.05,z); Player.vel.set(0,0,0); LV.lastY=y; LV.dying=false; LV.hzReset(); cam.init=false; LV.zone=null;
+  return r; };
 { const f=Game.beginLevel; Game.beginLevel=function(){ const r=f.apply(this,arguments); if(LV.on){ const s=LV.route[0]; if(s){ Player.pos.set(s.x,(typeof s.y==='function'?s.y():s.y)+.05,s.z); } LV.lastY=Player.pos.y; cam.init=false; if(LV.defs[LV.key].hint) try{ Game.hint(LV.defs[LV.key].hint); }catch(_){} } return r; }; }
 
 // ---------------- art loading + export ----------------
@@ -18601,7 +18608,7 @@ LVX.level('3-1',{name:'3-1 Conveyor Works',sub:'Ride the belts, mind the presses
 // intro: one vent on safe ground / develop: vents between fire jets, lifts / twist: vents that only fire every few seconds over lava /
 // conclude: the cooled top floor.
 LVX.level('3-2',{name:'3-2 Furnace Floor',sub:'Ride the steam, dodge the flames',theme:'factory',sky:['#ff9a5a','#3a2028'],fog:0xb0603a,fogN:55,fogF:180,amb:.55,dressSpec:{floor:'lava',water:0xff6a1a}},{
-  theme:'factory', mood:{top:0x2a0e0e,hor:0xff5a2a,sun:0xff6a30,fog:0x6a2a20,light:.9,tint:0xff7040}, hint:'3-2 Furnace Floor — stand on a steam vent when it hisses and ride the blast up!',
+  theme:'factory', mood:{top:0x3a1010,hor:0xff6a2a,sun:0xff7a30,fog:0x8a3a20,light:1.15,tint:0xff8040,amb:0xc86a40,exp:1.35}, hint:'3-2 Furnace Floor — stand on a steam vent when it hisses and ride the blast up!',
   build(B){
     // ---- A: the furnace floor (north)
     B.start(0,0,-2,'N',{w:6});
@@ -18718,7 +18725,7 @@ LVX.level('4-1',{name:'4-1 Skybridge Rise',sub:'Ride the wind to the top',theme:
     B.plat(6,{gap:.8,dy:5.6,kind:'pad',w:6}).apples(2); B.updraft(-2,{h:7});
     B.plat(6,{gap:.8,dy:5.6,kind:'pad',w:6}).apples(2);
     B.plat(5,{gap:2.6,dy:.4,kind:'cloud',w:4});
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:8}); B.diver(-4,{model:'owl'}); B.cp(-3);                                          // CP3
+    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:8}); B.diver(-8,{model:'owl'}); B.cp(-2.5);                                          // CP3
     // optional: a sky shrine with the golden apple, up a hidden updraft at the back of the island
     B.branch(B=>{ B.c.lat=-3; B.updraft(-6.5,{h:9}); const p=B.pt(-6.5,-3); B.c.x=p.x; B.c.z=p.z; B.dir('W'); B.c.lat=0; B.plat(4,{gap:.9,dy:7.6,kind:'ledge',w:3,apples:false}); B.relic(-2); B.apples(3,{h:.5}); });
     // ---- D: west: blinking storm clouds, a gust
@@ -18772,7 +18779,7 @@ LVX.level('4-2',{name:'4-2 Storm Relic Run',sub:'Dodge the dive, outrun the brid
     B.plat(6,{gap:2.6,dy:.4,kind:'pad',w:6}); B.updraft(-2,{h:8});
     B.plat(6,{gap:.8,dy:6.4,kind:'ledge',w:5}).apples(2);
     B.plat(5,{gap:2.6,dy:.4,kind:'cloud',w:4}); B.bat(1.4,2.4,{model:'puffmoth'});
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:8}); B.diver(-4,{model:'owl'}); B.cp(-3);                                          // CP4
+    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:8}); B.diver(-8,{model:'owl'}); B.cp(-2.5);                                          // CP4
     // ---- E: west to the relic altar
     B.turn('W',{gap:2.4,size:7});
     B.phase(3,{gap:2.4,period:2.8,on:1.9,phase:0,w:3,color:0xc8d0e0,glow:0xfff4a0});

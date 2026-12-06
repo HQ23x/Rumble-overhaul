@@ -165,6 +165,8 @@ LV.setDark=function(on){ if(LV.darkLight){ LV.darkLight.parent&&LV.darkLight.par
   if(LV.darkSaved){ LV.darkSaved.forEach(([l,i])=>l.intensity=i); LV.darkSaved=null; }
   if(!on) return; LV.darkSaved=[]; scene.traverse(o=>{ if(o.isLight&&!o.userData.lvxLamp){ LV.darkSaved.push([o,o.intensity]); o.intensity*=o.isAmbientLight||o.isHemisphereLight?.32:.22; } });
   const l=new THREE.PointLight(0xffe0a0,2.4,22,1.6); l.userData.lvxLamp=true; scene.add(l); LV.darkLight=l; };
+// signature of the current lighting: if the engine resets lights (respawn, level start) the mood is re-applied
+LV.moodSigNow=function(){ let d=LV._dl; if(!d||!d.parent){ d=null; scene.traverse(o=>{ if(!d&&o.isDirectionalLight&&!o.userData.lvxLamp) d=o; }); LV._dl=d; } return (d?d.intensity.toFixed(3)+d.color.getHexString():'')+renderer.toneMappingExposure.toFixed(3); };
 // per-level mood: {top,hor,bot,sun (sky colours), fog, light (multiplier), tint (hex for the key lights), stars (0..1), exp}
 LV.setMood=function(m){ const S=LV.moodSaved; if(S){ S.lights.forEach(([l,i,c])=>{ l.intensity=i; l.color.setHex(c); }); S.sky.forEach(([u,k,v])=>{ if(u[k].value.isColor) u[k].value.copy(v); else u[k].value=v; }); if(S.fog&&scene.fog) scene.fog.color.copy(S.fog); if(S.bg&&scene.background&&scene.background.isColor) scene.background.copy(S.bg); if(S.exp!=null) renderer.toneMappingExposure=S.exp; LV.moodSaved=null; }
   if(!m) return; const N={lights:[],sky:[],fog:scene.fog?scene.fog.color.clone():null,bg:scene.background&&scene.background.isColor?scene.background.clone():null,exp:renderer.toneMappingExposure}; LV.moodSaved=N;

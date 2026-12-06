@@ -53,7 +53,7 @@ function fallTick(){ const P=Player, p=P.pos; if(P.grounded&&P.standingOn) LV.la
 const _bl=buildLevel; buildLevel=function(idx){ LV.on=isLV(idx);
   // the old RR45 corridor plan (darts, pistons, clouds, beats, lava, dark, padSink, arena lock-ins…) must not touch LVX levels
   const PL=(window.RR44&&RR44.x45&&RR44.x45.PLAN)||null, pk=LV.on&&L0(idx)?keyOf2(L0(idx)):null, saved=PL&&pk?PL[pk]:undefined; if(PL&&pk) PL[pk]={};
-  let r; try{ r=_bl.apply(this,arguments); } finally { if(PL&&pk){ if(saved===undefined) delete PL[pk]; else PL[pk]=saved; } } try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} try{ (LV.envHidden||[]).forEach(o=>o.visible=true); LV.envHidden=[]; if(LV.on){ const env=scene.getObjectByName('RR44_ENVIRONMENT'); env&&env.children.forEach(o=>{ if(o.isMesh&&o.visible&&o.material&&o.material.type==='MeshStandardMaterial'){ o.visible=false; LV.envHidden.push(o); } }); } }catch(e){} // the corridor terrain (dunes/ridges along x=0) cuts into LVX levels; LVX art has its own floor + backdrop try{ LV.setMood&&LV.setMood(LV.on?(LV.defs[LV.key]||{}).mood:null); }catch(e){ console.warn("[LVX] mood",e); } if(!LV.on) return r;
+  let r; try{ r=_bl.apply(this,arguments); } finally { if(PL&&pk){ if(saved===undefined) delete PL[pk]; else PL[pk]=saved; } } try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} try{ (LV.envHidden||[]).forEach(o=>o.visible=true); LV.envHidden=[]; if(LV.on){ const env=scene.getObjectByName('RR44_ENVIRONMENT'); env&&env.children.forEach(o=>{ if(o.isMesh&&o.visible&&o.material&&o.material.type==='MeshStandardMaterial'){ o.visible=false; LV.envHidden.push(o); } }); } }catch(e){} /* the corridor terrain (dunes/ridges along x=0) cuts into LVX levels; LVX art has its own floor + backdrop */ try{ LV.setMood&&LV.setMood(null); LV.moodCur=null; LV.moodPending=LV.on?((LV.defs[LV.key]||{}).mood||null):null; }catch(e){ console.warn("[LVX] mood",e); } if(!LV.on) return r;
   try{ const keep=LV.keep; if(World.goal&&World.goal.mesh){ keep.add(World.goal.mesh); World.goal.mesh.position.set(LV.goal.x,LV.goal.top,LV.goal.z); World.goal.z=LV.goal.z; }
     (World.crates||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); (World.collectibles||[]).forEach(c=>c.mesh&&keep.add(c.mesh));
     World.root.children.slice().forEach(ch=>{ if(!keep.has(ch)&&!(ch.isInstancedMesh&&ch.userData.rr44&&!ch.userData.rr45)) World.root.remove(ch); });
@@ -69,13 +69,14 @@ if(typeof startFlyover==='function'){ const f=startFlyover; startFlyover=functio
 if(typeof lateralLimit==='function'){ const f=lateralLimit; lateralLimit=function(){ if(LV.on) return 1e4; return f.apply(this,arguments); }; }
 if(typeof hasSupportAt==='function'){ const f=hasSupportAt; hasSupportAt=function(){ if(LV.on) return true; return f.apply(this,arguments); }; }
 const _bcl=buildCampaignLevel; buildCampaignLevel=function(idx,L){ if(L&&L.lvx&&LV.defs[keyOf2(L)]) return LV.build(L); return _bcl.apply(this,arguments); };
-const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); if(LV.on&&Game.state==='play'){ try{ LV.hzTick(dt); cpTick(); fallTick(); }catch(e){ console.warn('[LVX] tick',e); } }
+const _uc=updateCamera; updateCamera=function(dt){ const r=_uc.apply(this,arguments); if(LV.on&&Game.state==='play'){ if(LV.moodPending){ LV.moodCur=LV.moodPending; LV.moodPending=null; LV.moodSig=null; } if(LV.moodCur&&LV.moodSigNow()!==LV.moodSig){ try{ LV.moodSaved=null; LV.setMood(LV.moodCur); LV.moodSig=LV.moodSigNow(); }catch(e){} } try{ LV.hzTick(dt); cpTick(); fallTick(); }catch(e){ console.warn('[LVX] tick',e); } }
   if(LV.on&&(Game.state==='play'||Game.state==='complete')) LV.camUpdate(dt); return r; };
 // sideways touch-stick damping workaround (as GB13): the engine damps vel.x when no left/right KEY is held
 const _up=updatePlayer; updatePlayer=function(dt){ if(!LV.on) return _up.apply(this,arguments); const l=Input.left, r=Input.right; if(Math.abs(Input.ax||0)>.18){ Input.left=null; Input.right=null; } const res=_up.apply(this,arguments); Input.left=l; Input.right=r; return res; };
 const _rs=Game.respawn.bind(Game); Game.respawn=function(){ const r=_rs.apply(this,arguments); if(!LV.on) return r;
   const c=LV.cpCur, st=LV.route[0]; const x=c?c.x:st?st.x:0, z=c?c.z:st?st.z:-2, y=c?c.top:(st?(typeof st.y==='function'?st.y():st.y):0);
-  Player.pos.set(x,y+.05,z); Player.vel.set(0,0,0); LV.lastY=y; LV.dying=false; LV.hzReset(); cam.init=false; LV.zone=null; return r; };
+  Player.pos.set(x,y+.05,z); Player.vel.set(0,0,0); LV.lastY=y; LV.dying=false; LV.hzReset(); cam.init=false; LV.zone=null;
+  return r; };
 { const f=Game.beginLevel; Game.beginLevel=function(){ const r=f.apply(this,arguments); if(LV.on){ const s=LV.route[0]; if(s){ Player.pos.set(s.x,(typeof s.y==='function'?s.y():s.y)+.05,s.z); } LV.lastY=Player.pos.y; cam.init=false; if(LV.defs[LV.key].hint) try{ Game.hint(LV.defs[LV.key].hint); }catch(_){} } return r; }; }
 
 // ---------------- art loading + export ----------------

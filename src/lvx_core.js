@@ -111,7 +111,11 @@ function Builder(L){
   B.crate=(type,a,o)=>{ o=o||{}; const p=B.pt(a==null?-B.last.len/2:a,(o.off!=null?o.off:B.c.lat)); elevCrate(type,p.x,-p.z,(o.y!=null?o.y:B.last.top)+(o.stack||0)*1.6); return B; };
   B.relic=(a,o)=>{ o=o||{}; const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:(o.y!=null?o.y:B.last.top)+1.4,kind:'relic'}); return B; };
   // ---- checkpoint on the current platform
-  B.cp=(a)=>{ const p=B.pt(a==null?-Math.min(2,B.last.len/2):a,B.c.lat); const c={x:p.x,z:p.z,top:B.last.top,crate:elevCrate('checkpoint',p.x,-p.z,B.last.top)}; LV.cps.push(c); LV.route[LV.route.length-1].cp=LV.cps.length; return B; };
+  B.cp=(a)=>{ const p=B.pt(a==null?-Math.min(2,B.last.len/2):a,B.c.lat); const c={x:p.x,z:p.z,top:B.last.top,crate:elevCrate('checkpoint',p.x,-p.z,B.last.top)}; LV.cps.push(c); LV.route[LV.route.length-1].cp=LV.cps.length;
+    // keep patrols off the respawn spot: a walker on this platform whose beat covers the checkpoint keeps to the roomier side
+    (LV.HZ.walkers||[]).forEach(g=>{ if(Math.abs(g.top-c.top)>.4) return; const al=g.ax==='x'?c.x:c.z, ot=g.ax==='x'?c.z:c.x; if(Math.abs(g.other-ot)>2.5||al<g.a-2||al>g.b+2) return;
+      const lo=(al-2.2)-g.a, hi=g.b-(al+2.2); if(lo>=hi&&lo>=1){ g.b=al-2.2; } else if(hi>=1){ g.a=al+2.2; } else return; g.pos=(g.a+g.b)/2; });
+    return B; };
   B.goal=(a)=>{ const p=B.pt(a==null?-B.last.len/2:a,B.c.lat); LV.goal={x:p.x,z:p.z,top:B.last.top,r:B.last.r}; B.wp(a==null?-B.last.len/2:a,B.c.lat,B.last.top); return B; };
   // ---- side branch: build an optional bit (secret alcove, upper route) with a copy of the cursor; it is not on the bot route
   B.branch=(fn)=>{ const save=JSON.parse(JSON.stringify(B.c)), rl=LV.route.length, seg=B.seg, last=B.last; fn(B); LV.route.length=rl; Object.assign(B.c,save); B.seg=seg; B.last=last; return B; };

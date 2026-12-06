@@ -24,7 +24,7 @@ LVX.level('4-1',{name:'4-1 Skybridge Rise',sub:'Ride the wind to the top',theme:
     B.plat(6,{gap:.8,dy:5.6,kind:'pad',w:6}).apples(2); B.updraft(-2,{h:7});
     B.plat(6,{gap:.8,dy:5.6,kind:'pad',w:6}).apples(2);
     B.plat(5,{gap:2.6,dy:.4,kind:'cloud',w:4});
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:8}); B.diver(-4,{model:'owl'}); B.cp(-3);                                          // CP3
+    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:8}); B.diver(-8,{model:'owl'}); B.cp(-2.5);                                          // CP3
     // optional: a sky shrine with the golden apple, up a hidden updraft at the back of the island
     B.branch(B=>{ B.c.lat=-3; B.updraft(-6.5,{h:9}); const p=B.pt(-6.5,-3); B.c.x=p.x; B.c.z=p.z; B.dir('W'); B.c.lat=0; B.plat(4,{gap:.9,dy:7.6,kind:'ledge',w:3,apples:false}); B.relic(-2); B.apples(3,{h:.5}); });
     // ---- D: west: blinking storm clouds, a gust

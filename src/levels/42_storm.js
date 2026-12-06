@@ -32,7 +32,7 @@ LVX.level('4-2',{name:'4-2 Storm Relic Run',sub:'Dodge the dive, outrun the brid
     B.plat(6,{gap:2.6,dy:.4,kind:'pad',w:6}); B.updraft(-2,{h:8});
     B.plat(6,{gap:.8,dy:6.4,kind:'ledge',w:5}).apples(2);
     B.plat(5,{gap:2.6,dy:.4,kind:'cloud',w:4}); B.bat(1.4,2.4,{model:'puffmoth'});
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:8}); B.diver(-4,{model:'owl'}); B.cp(-3);                                          // CP4
+    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:8}); B.diver(-8,{model:'owl'}); B.cp(-2.5);                                          // CP4
     // ---- E: west to the relic altar
     B.turn('W',{gap:2.4,size:7});
     B.phase(3,{gap:2.4,period:2.8,on:1.9,phase:0,w:3,color:0xc8d0e0,glow:0xfff4a0});

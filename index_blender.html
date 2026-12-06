@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-08a';
+window.ASSET_VER='2026-12-08b';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -17995,13 +17995,16 @@ const DRESS={
   frost:{drop:12, top:[['S_Drift',1],['S_Lantern',1],['Rock_Ice_1',.7],['S_Snowman',.9],['IceShards',.8],['S_Log',.9]],
           floor:[['CartoonTree_SnowPine',3.6],['Pine_2',3.8],['S_IceSpikes',3],['Rock_Ice_2',3],['S_Cabin',2.4],['Prop_Ice',3],['CartoonTree_SnowPine',4.2]]},
   marsh:{drop:8, top:[['M_Toadstools',1],['M_Cattails',1.1],['Reeds',1.1],['M_LanternPost',1],['Log_Mossy',.8]],
-          floor:[['M_Mangrove',3.4],['CartoonTree_Swamp',3.6],['V_DeadTree',3.2],['M_Dock',2.4],['TwistedTree_2',3.6],['M_Cattails',3],['Rock_Moss_3',3]]},
+          floor:[['M_Mangrove',3.4],['CartoonTree_Swamp',3.6],['V_DeadTree',3.2],['M_Dock',2.4],['CartoonTree_Swamp',3.2],['M_Cattails',3],['Rock_Moss_3',3]]},
   clock:{drop:16, top:[['K_Lamp',1],['K_Chimneys',.8],['Crates',.9],['K_Neon',.9]],
           floor:[['K_ClockTower',3],['K_House',3],['K_RoofRow',3],['K_WaterTower',3],['K_PipeStack',3],['K_GearWall',3],['K_ClockFacade',3],['K_GearSpin',3]]},
   citadel:{drop:12, top:[['CT_Brazier',1],['CT_Banner',1],['CT_Spikes',.8],['V_MagmaRock',.8]],
           floor:[['CT_Tower',3],['Spire_2',3.2],['V_Obsidian',3],['Rock_Basalt_3',3],['CT_Banner',3],['V_Basalt',3]]},
 };
 LV.DRESS=DRESS;
+// real size of a kit part (largest bbox side, metres) so a raw scale factor can be capped
+const SZ={}; function partSize(n){ if(SZ[n]!=null) return SZ[n]; const p=RR_NKIT.parts[n]; const b=new THREE.Box3(); try{ (Array.isArray(p)?p:[p]).forEach(q=>{ const g=q.geo||q.geometry; if(g){ g.computeBoundingBox(); b.union(g.boundingBox); } }); }catch(_){} const v=b.isEmpty()?1:b.getSize(new THREE.Vector3()); return SZ[n]=b.isEmpty()?1:Math.max(v.x,v.y,v.z); }
+function capScale(n,sc,cap){ return Math.min(sc,cap/partSize(n)); }
 function rnd(seed){ let s=seed|0||1; return ()=>{ s=(s*16807)%2147483647; return (s-1)/2147483646; }; }
 function inCamStrip(x,z){ // the space between the camera and the lanes: south of E/W zones, behind N zones
   for(const zn of LV.zones){ const ew=zn.dir!=='N';
@@ -18016,12 +18019,13 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
   // small props on the wide platforms: the back edge, away from the route and pickups
   for(const p of LV.pieces){ if(p.t!=='plat'||!(p.kind==='ground'||p.kind==='pad'||p.kind==='brick'||p.kind==='metal')) continue; const W=p.x1-p.x0, Dp=p.z1-p.z0; if(W*Dp<18) continue;
     const n=Math.min(4,Math.floor(W*Dp/14)); for(let i=0;i<n;i++){ let x,z; if(p.dir==='N'){ x=R()<.5?p.x0+.55:p.x1-.55; z=p.z0+.8+R()*(Dp-1.6); } else { z=p.z0+.5+R()*.4; x=p.x0+.8+R()*(W-1.6); }
-      if(nearRoute(x,z,p.top,1.6)||!tops.length) continue; const t=tops[Math.floor(R()*tops.length)]; place.push([t[0],x,p.top,z,t[1]*(.8+R()*.4),R()*6.28]); } }
+      if(nearRoute(x,z,p.top,1.6)||!tops.length) continue; const t=tops[Math.floor(R()*tops.length)]; place.push([t[0],x,p.top,z,capScale(t[0],t[1]*(.8+R()*.4),2.4),R()*6.28]); } }
   // big props on the floor around the level (never in the camera strip, never on the lanes)
   if(floors.length){ const b=LV.bounds, fy=D.float?null:b.y0-D.drop-1; const step=D.float?14:8;
     for(let x=b.x0-60;x<=b.x1+60;x+=step) for(let z=b.z0-60;z<=b.z1+30;z+=step){ const px=x+(R()-.5)*step*.8, pz=z+(R()-.5)*step*.8; const d=distWalk(px,pz);
       if(d<(D.float?16:13)||d>60||inCamStrip(px,pz)) continue; if(R()<.55) continue; const t=floors[Math.floor(R()*floors.length)];
-      const y=D.float?b.y0-14+R()*(b.y1-b.y0+20):fy; place.push([t[0],px,y,pz,t[1]*(.75+R()*.5)*(1+Math.min(1,d/40)*.8),R()*6.28]); } }
+      const y=D.float?b.y0-14+R()*(b.y1-b.y0+20):fy; const cap=d<30?14:26; // big set pieces only far from the lanes
+      place.push([t[0],px,y,pz,capScale(t[0],t[1]*(.75+R()*.5)*(1+Math.min(1,d/40)*.8),cap),R()*6.28]); } }
   if(place.length) try{ RR_nkitBuild(place); }catch(e){ console.warn('[LVX] dress',e); }
   LV.dressCount=place.length; };
 })();

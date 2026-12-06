@@ -12,6 +12,7 @@ src/lvx_mech*.js (game axes: y up), so the game only swaps geometry + material a
   O_Ram                                  pendulum: bracket at the origin, chains, spiked iron-banded log centred at y -5.3, axis x
   O_Log / O_Barrel                       r 1, h 1 along y, centred (game scales to radius / length)
   O_Gear / O_Arm                         toothed hub (r .6, axis y) / riveted girder 1 m tall (game scales y = R)
+  O_Post / O_Beam                        pendulum gantry: iron post 6.7 m (origin bottom) / beam 1 m along x, centred
   O_Icicle / O_Stalactite / O_Rivet      r .55 h 1.8 along +y, centred (the game flips them to point down)
 """
 import bpy, bmesh, sys, os, math, random
@@ -404,6 +405,20 @@ pieces.append(join([rl, rs] + rb, 'O_BeltRail'))
 ro = cyl(.3, 1, 20, (0, 0, 0), axis='x'); finish(ro, M_STEEL, .02)
 rg = [finish(cyl(.32, .05, 20, (x, 0, 0), axis='x'), M_DARK) for x in (-.45, -.15, .15, .45)]
 pieces.append(join([ro] + rg, 'O_BeltRoller'))
+
+# ---- pendulum gantry: riveted iron post (origin bottom, 6.7 m) + cross beam (1 m along x, centred; game scales x to the lane)
+pc = box(.3, 6.5, .3, (0, 3.3, 0)); finish(pc, M_DARK, .03)
+pf = [finish(box(.06, 6.3, .34, (x, 3.3, 0)), M_DARK, .01) for x in (-.15, .15)]
+pb = finish(box(.7, .12, .7, (0, .06, 0)), M_DARK, .03)
+pbolt = [finish(cyl(.05, .08, 8, (x, .16, z)), M_BRASS) for x in (-.25, .25) for z in (-.25, .25)]
+ptop = finish(box(.5, .1, .5, (0, 6.6, 0)), M_DARK, .02)
+priv = [finish(sphere(.032, (.19, y, z), 1), M_BRASS) for y in (1, 2, 3, 4, 5, 6) for z in (-.09, .09)]
+pband = [finish(box(.36, .16, .36, (0, y, 0)), M_YEL, .01) for y in (.45, .85)]
+pieces.append(join([pc, pb, ptop] + pf + pbolt + priv + pband, 'O_Post'))
+bm_ = box(1, .34, .26, (0, 0, 0)); finish(bm_, M_DARK, .02)
+bfl = [finish(box(1, .05, .34, (0, y, 0)), M_DARK, .01) for y in (-.17, .17)]
+briv = [finish(sphere(.03, (x, 0, .14), 1), M_BRASS) for x in (-.4, -.2, 0, .2, .4)]
+pieces.append(join([bm_] + bfl + briv, 'O_Beam'))
 
 for i, o in enumerate(pieces): o.location = (0, 0, 0)
 bpy.ops.object.select_all(action='DESELECT')

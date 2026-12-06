@@ -28,7 +28,12 @@
     HZ.crusher.forEach(h=>{ const blk=h.g.children[0]; if(h.g.userData.lvObs) return; const c=get(heavy?'O_Crusher_Metal':'O_Crusher_Stone'); if(!c) return;
       c.position.set((h.r.x0+h.r.x1)/2,0,(h.r.z0+h.r.z1)/2); c.scale.set((h.r.x1-h.r.x0)/2.2,1,(h.r.z1-h.r.z0)/2.2); h.g.add(c); h.g.userData.lvObs=true; hide(blk); });
     HZ.blades.forEach(h=>{ if(h.piv.userData.lvObs) return; const c=get('O_Ram'); if(!c) return; if(h.ax==='x') c.rotation.y=Math.PI/2;
-      h.piv.children.slice().forEach(hide); h.piv.add(c); h.piv.userData.lvObs=true; });
+      h.piv.children.slice().forEach(hide); h.piv.add(c); h.piv.userData.lvObs=true;
+      /* gantry so the ram hangs from something: two iron posts on the lane edges + a beam over the pivot */
+      const W=Math.max(1.2,(h.w||4)/2-.25), lat=h.ax==='z'?'x':'z', fr=new THREE.Group(); fr.userData.rr44=true; fr.userData.rr44Skinned=true;
+      for(const sgn of [-1,1]){ const po=get('O_Post'); if(!po) break; po.position.set(h.p.x+(lat==='x'?sgn*W:0),h.top,h.p.z+(lat==='z'?sgn*W:0)); fr.add(po); }
+      const be=get('O_Beam'); if(be){ be.scale.x=2*W+.5; if(lat==='z') be.rotation.y=Math.PI/2; be.position.set(h.p.x,h.top+6.2+.17,h.p.z); fr.add(be); }
+      if(fr.children.length){ fr.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; } }); LV.reg(fr); } });
     HZ.rollers.forEach(h=>{ if(h.look!=='log'&&h.look!=='barrel') return; wrap(h.vis,h.look==='barrel'?'O_Barrel':'O_Log',c=>c.scale.set(h.rad,h.len,h.rad))&&hide(h.vis); });
     HZ.orbits.forEach(h=>{ if(wrap(h.hub,'O_Gear')) hide(h.hub); if(wrap(h.arm,'O_Arm',c=>c.scale.set(1,h.R,1))) hide(h.arm); });
     HZ.droppers.forEach(d=>{ const n=d.look==='icicle'?'O_Icicle':d.look==='rivet'?'O_Rivet':'O_Stalactite'; if(wrap(d.obj,n)) hide(d.obj); });

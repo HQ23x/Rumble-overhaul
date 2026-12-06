@@ -98,7 +98,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
   B.blade=(a,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, p=B.pt(a,B.c.lat), ax=LV.DIRS[B.c.dir].ax;
     const piv=new THREE.Group(); piv.position.set(p.x,top+6.2,p.z); const rod=new THREE.Mesh(new THREE.BoxGeometry(.12,5,.12),LV.mat(0x5a4a3a,{vertexColors:false})); rod.position.y=-2.5; piv.add(rod);
     const bl=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,1.6,14),LV.mat(o.color||0x7a5a3a,{vertexColors:false})); bl.rotation.z=Math.PI/2; bl.position.y=-5.3; if(ax==='x'){ bl.rotation.z=0; bl.rotation.x=Math.PI/2; } piv.add(bl); reg(piv);
-    const h={p,top,ph,piv,ax}; HZ.blades.push(h); B.piece({t:'blade',x:p.x,z:p.z,top});
+    const h={p,top,ph,piv,ax,w:B.c.w}; HZ.blades.push(h); B.piece({t:'blade',x:p.x,z:p.z,top});
     const sg=Math.sign(B.pt(a+1,B.c.lat)[ax]-p[ax])||1; // travel direction along the swing axis: go just after the blade passes, following it
     B.hzw({x:B.pt(a-4.8,B.c.lat).x,z:B.pt(a-4.8,B.c.lat).z,y:top,r:.5,c:()=>{ const f=(LV.t+ph)*2*Math.PI/3.2, sn=Math.sin(f), cs=Math.cos(f); return sg*sn>.05&&sg*sn<.45&&cs>0; }});
     B.hzw({x:B.pt(a+4.8,B.c.lat).x,z:B.pt(a+4.8,B.c.lat).z,y:top,r:.6}); return B; };

@@ -114,7 +114,7 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
     const g=groups[(idx*7+3)%groups.length]; if(!group(p,e,idx%2,g)) group(p,e,1-idx%2,g);
     if(L>=13&&groups.length>1) group(p,e,1-idx%2,groups[(idx+1)%groups.length]); }
   /* ---------- valley floor ---------- */
-  LV.lodLo=({low:24,med:40})[(typeof GFX!=='undefined'&&GFX.tier)||'high']||1e9; const F=FLOOR[th]||FLOOR.jungle, tier=(typeof GFX!=='undefined'&&GFX.tier)||'high', keepF={low:.45,med:.7}[tier]||1, farF={low:40,med:50}[tier]||62;
+  LV.lodLo=({low:24,med:40})[(typeof GFX!=='undefined'&&GFX.tier)||'high']||1e9; const F=FLOOR[th]||FLOOR.jungle, tier=(typeof GFX!=='undefined'&&GFX.tier)||'high', keepF={low:.45,med:.7}[tier]||1, farF={low:40,med:50,ultra:75}[tier]||62;
   const b=LV.bounds, fy=D.float?null:b.y0-D.drop-1, scaleOf=n=>{ const t=D.floor.find(q=>q[0]===n); return t?t[1]:3; };
   const minD=D.float?16:13; const ok=(x,z)=>{ const d=distWalk(x,z); return d>=minD&&d<=farF&&!inCamStrip(x,z); };
   const centers=[]; const step=D.float?14:11;

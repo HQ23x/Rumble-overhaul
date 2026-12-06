@@ -62,7 +62,21 @@
     if(World.goal&&World.goal.orb&&regeo(World.goal.orb,'O_Gem')){ const m=World.goal.orb.material; m.emissiveIntensity=.32; m.flatShading=true; m.metalness=.55; m.roughness=.1; m.needsUpdate=true; }
     World.root.traverse(o=>{ if(o.name==='RR_BREAKABLE') o.children.forEach(c=>{ if(c.isMesh&&c.geometry&&c.geometry.type==='TorusGeometry') regeo(c,'O_Halo'); }); });
   };
+  /* enemies stand on the floor: models are centred on their middle, so measure the real lowest vertex (skinned pose included)
+     the first time each one is visible and lift the model so its feet sit on the platform top */
+  const _v=new THREE.Vector3();
+  function lowestY(root){ root.updateMatrixWorld(true); let mn=Infinity;
+    root.traverse(m=>{ if(!m.isMesh||m.userData.rr47skip) return; for(let p=m;p&&p!==root.parent;p=p.parent) if(!p.visible) return;
+      const mm=Array.isArray(m.material)?m.material[0]:m.material; if(!mm||mm.visible===false||mm.side===THREE.BackSide) return;
+      const pos=m.geometry&&m.geometry.attributes.position; if(!pos) return; const step=Math.max(1,Math.floor(pos.count/600));
+      for(let i=0;i<pos.count;i+=step){ _v.fromBufferAttribute(pos,i); if(m.isSkinnedMesh&&m.boneTransform) m.boneTransform(i,_v); _v.applyMatrix4(m.matrixWorld); if(_v.y<mn) mn=_v.y; } });
+    return mn; }
+  LV.lowestY=lowestY;
+  function groundEnemies(){ for(const e of [...HZ.walkers,...HZ.guards]){ const g=e.g; if(!g||g.userData.lvGround||!g.visible||e.dead) continue;
+    const md=e.md||g.children.find(c=>!c.isLight); if(!md) continue; const mn=lowestY(g); if(!isFinite(mn)) continue;
+    const off=g.position.y-mn; g.userData.lvGround=true; if(Math.abs(off)>.04&&Math.abs(off)<6) md.position.y+=off+.02; } }
+  LV.groundEnemies=groundEnemies;
   const SPIN=[]; LV.OBS.spin=SPIN;
   const _hc=LV.hzClear; LV.hzClear=function(){ _hc(); SPIN.length=0; };
-  const _ht=LV.hzTick; LV.hzTick=function(dt){ _ht(dt); for(const [o,ax,v] of SPIN) o.rotation[ax]+=v*dt; for(const s of HZ.shots) if(s.m.userData.spin){ s.m.rotation.y+=dt*7; s.m.rotation.x+=dt*4; } };
+  const _ht=LV.hzTick; LV.hzTick=function(dt){ _ht(dt); try{ groundEnemies(); }catch(_){} for(const [o,ax,v] of SPIN) o.rotation[ax]+=v*dt; for(const s of HZ.shots) if(s.m.userData.spin){ s.m.rotation.y+=dt*7; s.m.rotation.x+=dt*4; } };
 })();

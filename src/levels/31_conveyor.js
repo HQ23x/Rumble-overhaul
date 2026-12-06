@@ -36,7 +36,7 @@ LVX.level('3-1',{name:'3-1 Conveyor Works',sub:'Ride the belts, mind the presses
     B.plat(9,{gap:2.4,dy:.6,kind:'metal',w:8}); B.cp(-3);                                                                    // CP4
     // ---- E: west to the loading bay on one long fast belt
     B.turn('W',{gap:2.2,size:7});
-    B.belt(22,{way:'with',spd:5,w:5}); B.spikes(-16,2,{phase:0}); B.spikes(-7,2,{phase:1.5}); B.apples(6);
+    B.belt(22,{way:'with',spd:5,w:5}); B.spikes(-16,2,{phase:0}); B.spikes(-7,2,{phase:2.4}); /* wave: drops just as you arrive from the first strip at belt speed */ B.apples(6);
     B.plat(14,{gap:2.6,dy:.6,kind:'metal',w:10}).apples(5); B.goal(-6);
   },
 });

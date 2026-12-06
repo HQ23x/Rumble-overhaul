@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-09d';
+window.ASSET_VER='2026-12-09i';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -14807,8 +14807,8 @@ function nkitBuild(place){   // place: [[name,x,y,z,scale,rotY], ...] -> one Ins
         const k=(i%2?-1:1)*(.35+((i*37)%5)*.06); World.decos.push({mesh:sp,fx:dt=>{ sp.rotation.z+=(dt||.016)*k; }}); n++; }); continue; }
     for(const pt of parts){ if(bfire&&/^(D|CT)_Brazier$/.test(name)&&pt.mat&&pt.mat.isMeshBasicMaterial) continue; const im=new THREE.InstancedMesh(pt.geo,pt.mat,arr.length); im.userData.rr44=true; im.userData.rr45=true; im.userData.nkit=name;
       im.castShadow=(/Tree|Pine|Rock_|Ruin|Spire|Tank|Chimney|Building|Crystal|IceShards/.test(name)||(/^(D|F|V|C|S|M|K|SK|CT)_/.test(name)&&!/Tuft|Rubble|Drift|Lily|Cattails|Toadstools|_Pyramid|_Cooling|_Volcano|_Mountain|_Crane|ClockTower|SK_Cloud|SK_Island[AB]|SK_Debris/.test(name)))&&!/_(lo|bb)$/.test(name); const leafy=pt.mat&&(pt.mat.alphaTest>0||pt.mat.transparent||/leaf|leaves|grass|canopy|flower|fern|plant|clover/i.test((pt.mat.name||'')+name)); im.receiveShadow=!/_bb$/.test(name)&&!leafy; im.frustumCulled=false;   /* foliage self-shadowing = dark blotches */
-      const tree=/^(CommonTree|Pine)/.test(name);   // kit trees only: squatter, rounder to match the chunky look
-      arr.forEach((p,i)=>{ Q.setFromAxisAngle(UP,p[5]||0); S.set(p[4]*(tree?1.3:1),p[4]*(tree?.78:1),p[4]*(tree?1.3:1)); Pp.set(p[1],p[2],p[3]); M4.compose(Pp,Q,S); im.setMatrixAt(i,M4); });
+      const tree=/^CommonTree/.test(name), pine=/^Pine/.test(name);   // round kit trees: squatter, rounder to match the chunky look; pines are stacked leaf cards and go flat when squashed
+      arr.forEach((p,i)=>{ Q.setFromAxisAngle(UP,p[5]||0); S.set(p[4]*(tree?1.3:1),p[4]*(tree?.78:pine?1.05:1),p[4]*(tree?1.3:1)); Pp.set(p[1],p[2],p[3]); M4.compose(Pp,Q,S); im.setMatrixAt(i,M4); });
       World.root.add(im); n+=arr.length; } }
   return n; }
 // ---- blade grass: thousands of real blades in chunks, root-to-tip colour, wind sway, fade with distance; amount set by the graphics tier ----
@@ -17538,7 +17538,7 @@ diffuseColor.rgb*=.82+.3*flv; diffuseColor.rgb+=vec3(.55,.65,.7)*flr*.35+vec3(1.
 totalEmissiveRadiance*=.55+1.1*smoothstep(.3,.75,flv)+.6*flr;`:''));
   }; m.needsUpdate=true; }
 /* close-up grain for the baked level art: two octaves of triplanar value noise in world space (the bake is ~16 px/m) */
-function detailMat(m,kind){ const tier=(typeof GFX!=='undefined'&&GFX.tier)||'high', bump=tier!=='low', fine=tier==='high'||tier==='ultra';
+function detailMat(m,kind){ const tier=(typeof GFX!=='undefined'&&GFX.tier)||'high', bump=tier!=='low'&&!/nobump/.test(location.search), fine=tier==='high'||tier==='ultra';
   (Array.isArray(m)?m:[m]).forEach(mm=>{ if(!mm||mm.userData.lvDetail) return; mm.userData.lvDetail=true;
   /* high-end surface detail with no extra textures: triplanar value noise (3 octaves) for albedo grain + a macro tint,
      ridged cracks on rock, and a bump normal from the noise gradient (finite differences, view-space). Phones on "low" skip the bump. */
@@ -17594,7 +17594,7 @@ function Builder(L){
     const top=B.c.y+dy, r=B.rect(gap,gap+len,off-w/2,off+w/2);
     const col=collider(r.x0,r.x1,top-(o.th||TH),top,r.z0,r.z1); if(o.slick) col.solid.slick=true; if(o.conv){ col.solid.data.conv=o.conv[0]; col.solid.data.convAxis=o.conv[1]; }
     B.walk(r,top); B.zone(r,top,o.zone);
-    const p=B.piece({t:'plat',kind,x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,slick:!!o.slick,depth:o.depth});
+    const p=B.piece({t:'plat',kind,x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,slick:!!o.slick,depth:o.depth}); Object.defineProperty(p,'solid',{value:col.solid,enumerable:false});
     const T=THEMES[L.theme]||THEMES.jungle, fc=kind==='deck'||kind==='metal'?T.deck:T.rock, cap=kind==='deck'||kind==='metal'?T.deck:o.slick?0x9ad0e8:T.cap;
     const fb=reg(fbBox(r.x0,r.x1,top-(kind==='deck'?.5:Math.min(3,o.depth||2)),top,r.z0,r.z1,fc,cap,o.slick?{roughness:.25}:null)); LV.fallback.push(fb);
     let endWp=null; if(!o.noWp){ const jo=B.jumpOpts(gap,dy); const land=Math.min(gap+1.3,gap+len/2); B.wp(land,off,top,Object.assign(jo,(o.wait||B.c._nextWait)?{c:o.wait||B.c._nextWait}:{},o.wpo||{}));
@@ -18091,12 +18091,20 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
     const n=Math.min(4,Math.floor(W*Dp/14)); for(let i=0;i<n;i++){ let x,z; if(p.dir==='N'){ x=R()<.5?p.x0+.55:p.x1-.55; z=p.z0+.8+R()*(Dp-1.6); } else { z=p.z0+.5+R()*.4; x=p.x0+.8+R()*(W-1.6); }
       if(nearRoute(x,z,p.top,1.6)||!tops.length) continue; const t=tops[Math.floor(R()*tops.length)]; place.push([t[0],x,p.top,z,capScale(t[0],t[1]*(.8+R()*.4),2.4),R()*6.28]); } }
   // big props on the floor around the level (never in the camera strip, never on the lanes)
+  const tier=(typeof GFX!=='undefined'&&GFX.tier)||'high', keepF={low:.4,med:.65}[tier]||1, farF={low:38,med:48}[tier]||60;   /* phones: fewer, nearer floor props */
   if(floors.length){ const b=LV.bounds, fy=D.float?null:b.y0-D.drop-1; const step=D.float?14:8;
     for(let x=b.x0-60;x<=b.x1+60;x+=step) for(let z=b.z0-60;z<=b.z1+30;z+=step){ const px=x+(R()-.5)*step*.8, pz=z+(R()-.5)*step*.8; const d=distWalk(px,pz);
-      if(d<(D.float?16:13)||d>60||inCamStrip(px,pz)) continue; if(R()<.55) continue; const t=floors[Math.floor(R()*floors.length)];
+      if(d<(D.float?16:13)||d>60||inCamStrip(px,pz)) continue; if(R()<.55) continue; if(d>farF||R()>keepF) continue; const t=floors[Math.floor(R()*floors.length)];
       const y=D.float?b.y0-14+R()*(b.y1-b.y0+20):fy; const cap=d<30?14:26; // big set pieces only far from the lanes
-      place.push([t[0],px,y,pz,capScale(t[0],t[1]*(.75+R()*.5)*(1+Math.min(1,d/40)*.8),cap),R()*6.28]); } }
-  if(place.length) try{ RR_nkitBuild(place); }catch(e){ console.warn('[LVX] dress',e); }
+      place.push([t[0]+'_lo',px,y,pz,capScale(t[0],t[1]*(.75+R()*.5)*(1+Math.min(1,d/40)*.8),cap),R()*6.28]); } }   /* _lo = no shadow (far valley props) */
+  /* build in 80 m cells: every cell's instanced meshes get one bounding sphere and are hidden when it is off screen (three can't cull
+     an InstancedMesh by its instances, so before this every prop was drawn every frame, mostly twice with the shadow pass) */
+  LV.cull=[]; const cells={}; place.forEach(p=>{ const k=Math.floor(p[1]/80)+','+Math.floor(p[3]/80); (cells[k]=cells[k]||[]).push(p); });
+  for(const k in cells){ const before=new Set(World.root.children); try{ RR_nkitBuild(cells[k]); }catch(e){ console.warn('[LVX] dress',e); continue; }
+    const box=new THREE.Box3(), tb=new THREE.Box3(), m4=new THREE.Matrix4(); const ims=[];
+    World.root.children.forEach(c=>{ if(before.has(c)||!c.isInstancedMesh) return; ims.push(c); const g=c.geometry; if(!g.boundingBox) g.computeBoundingBox();
+      for(let i=0;i<c.count;i++){ c.getMatrixAt(i,m4); tb.copy(g.boundingBox).applyMatrix4(m4); box.union(tb); } });
+    if(ims.length&&!box.isEmpty()){ const sp=box.getBoundingSphere(new THREE.Sphere()); ims.forEach(im=>im.frustumCulled=false); LV.cull.push({ims,sp}); } }
   LV.dressCount=place.length; };
 })();
 // ---------------- bonus placement: pickup lines on bare walkways + crate stashes on wide pads (off the running lane) ----------------
@@ -18127,6 +18135,9 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
           if(type==='bounce') for(let k=0;k<4;k++) placeLumen({x,d:-z,y:p.top+3.2+k*1.1}); } }
     }
     LV.bonusInfo={lines,crates,pads}; };
+  const FR=new THREE.Frustum(), PM=new THREE.Matrix4();
+  const _t=LV.hzTick; LV.hzTick=function(dt){ _t(dt); if(!LV.cull||!LV.cull.length) return; camera.updateMatrixWorld(); PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
+    for(const c of LV.cull){ const v=FR.intersectsSphere(c.sp); if(c.v!==v){ c.v=v; c.ims.forEach(im=>im.visible=v); } } };
 })();
 
 /* ---- lvx_obstacles.js ---- */
@@ -18194,9 +18205,23 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
     if(World.goal&&World.goal.orb&&regeo(World.goal.orb,'O_Gem')){ const m=World.goal.orb.material; m.emissiveIntensity=.32; m.flatShading=true; m.metalness=.55; m.roughness=.1; m.needsUpdate=true; }
     World.root.traverse(o=>{ if(o.name==='RR_BREAKABLE') o.children.forEach(c=>{ if(c.isMesh&&c.geometry&&c.geometry.type==='TorusGeometry') regeo(c,'O_Halo'); }); });
   };
+  /* enemies stand on the floor: models are centred on their middle, so measure the real lowest vertex (skinned pose included)
+     the first time each one is visible and lift the model so its feet sit on the platform top */
+  const _v=new THREE.Vector3();
+  function lowestY(root){ root.updateMatrixWorld(true); let mn=Infinity;
+    root.traverse(m=>{ if(!m.isMesh||m.userData.rr47skip) return; for(let p=m;p&&p!==root.parent;p=p.parent) if(!p.visible) return;
+      const mm=Array.isArray(m.material)?m.material[0]:m.material; if(!mm||mm.visible===false||mm.side===THREE.BackSide) return;
+      const pos=m.geometry&&m.geometry.attributes.position; if(!pos) return; const step=Math.max(1,Math.floor(pos.count/600));
+      for(let i=0;i<pos.count;i+=step){ _v.fromBufferAttribute(pos,i); if(m.isSkinnedMesh&&m.boneTransform) m.boneTransform(i,_v); _v.applyMatrix4(m.matrixWorld); if(_v.y<mn) mn=_v.y; } });
+    return mn; }
+  LV.lowestY=lowestY;
+  function groundEnemies(){ for(const e of [...HZ.walkers,...HZ.guards]){ const g=e.g; if(!g||g.userData.lvGround||!g.visible||e.dead) continue;
+    const md=e.md||g.children.find(c=>!c.isLight); if(!md) continue; const mn=lowestY(g); if(!isFinite(mn)) continue;
+    const off=g.position.y-mn; g.userData.lvGround=true; if(Math.abs(off)>.04&&Math.abs(off)<6) md.position.y+=off+.02; } }
+  LV.groundEnemies=groundEnemies;
   const SPIN=[]; LV.OBS.spin=SPIN;
   const _hc=LV.hzClear; LV.hzClear=function(){ _hc(); SPIN.length=0; };
-  const _ht=LV.hzTick; LV.hzTick=function(dt){ _ht(dt); for(const [o,ax,v] of SPIN) o.rotation[ax]+=v*dt; for(const s of HZ.shots) if(s.m.userData.spin){ s.m.rotation.y+=dt*7; s.m.rotation.x+=dt*4; } };
+  const _ht=LV.hzTick; LV.hzTick=function(dt){ _ht(dt); try{ groundEnemies(); }catch(_){} for(const [o,ax,v] of SPIN) o.rotation[ax]+=v*dt; for(const s of HZ.shots) if(s.m.userData.spin){ s.m.rotation.y+=dt*7; s.m.rotation.x+=dt*4; } };
 })();
 
 /* ---- lvx_run.js ---- */
@@ -18218,6 +18243,7 @@ LV.build=function(L){ const key=keyOf2(L), def=LV.defs[key]; LV.on=true; LV.key=
   Game.hintQueue=[];
   LV.keep=new Set(World.root.children.filter(c=>!before.has(c)));
   LV.bounds=LV.walk.reduce((b,w)=>({x0:Math.min(b.x0,w.x0),x1:Math.max(b.x1,w.x1),z0:Math.min(b.z0,w.z0),z1:Math.max(b.z1,w.z1),y0:Math.min(b.y0,w.top),y1:Math.max(b.y1,w.yTop)}),{x0:1e9,x1:-1e9,z0:1e9,z1:-1e9,y0:1e9,y1:-1e9});
+  try{ LV.deepen(); }catch(e){ console.warn('[LVX] deepen',e); }
   LV.overlaps=[]; for(let i=0;i<LV.walk.length;i++) for(let j=i+2;j<LV.walk.length;j++){ const a=LV.walk[i], b=LV.walk[j]; if(a.x0<b.x1-.05&&b.x0<a.x1-.05&&a.z0<b.z1-.05&&b.z0<a.z1-.05&&Math.abs(a.top-b.top)<4.6) LV.overlaps.push([i,j,+a.top.toFixed(1),+b.top.toFixed(1)]); }
   if(LV.overlaps.length) console.warn('[LVX] overlapping walkways',key,JSON.stringify(LV.overlaps.slice(0,8)));
   if(def.dress) try{ def.dress(B,LV.L); }catch(e){ console.warn('[LVX] dress',e); }
@@ -18225,6 +18251,15 @@ LV.build=function(L){ const key=keyOf2(L), def=LV.defs[key]; LV.on=true; LV.key=
   LV.artLoad=LV.artLoad||null; };
 const ART=LV.ART;
 
+// ---------------- solid rock: static platform colliders reach down as far as their Blender rock pillar (level floor, or 4.4 m above a
+// walkway underneath — the same rule as level_art.py), so you can't fall or walk into the side of a pillar. Decks and clouds stay thin.
+LV.deepen=function(){ const th=LV.L.theme, D=Object.assign({},(LV.DRESS&&(LV.DRESS[th]||LV.DRESS.jungle))||{},LV.L.dressSpec||{}); if(D.float||th==='sky') return;
+  const FY=LV.bounds.y0-(D.drop==null?12:D.drop);
+  for(const p of LV.pieces){ if(p.t!=='plat'||!p.solid||p.kind==='deck'||p.kind==='cloud') continue;
+    let bottom=FY-1; const below=LV.walk.filter(w=>w.yTop<p.top-.5&&w.x1>p.x0-.3&&w.x0<p.x1+.3&&w.z1>p.z0-.3&&w.z0<p.z1+.3);
+    if(below.length){ bottom=Math.max(...below.map(w=>w.yTop))+4.4; if(bottom>=p.top-1) continue; }
+    const s=p.solid, top=s.c.y+s.h.y, old=2*s.h.y; if(bottom>=top-old) continue;
+    s.h.y=(top-bottom)/2; s.c.y=top-s.h.y; if(s.mesh&&s.mesh.position!==s.c&&!s.mesh.children.length) s.mesh.position.y=s.c.y; } };
 // ---------------- camera: side view on east/west paths, behind view on north paths ----------------
 const RIG={ side:{r:13.5,h:3.6,lookH:2.0,ahead:0,lead:5}, behind:{r:9.5,h:5.2,lookH:1.4,ahead:7,lead:0}, climb:{r:14.5,h:4.6,lookH:3.4,ahead:0,lead:0} };
 const cam={r:9,h:4,lookH:2,ahead:4,lead:0,ax:0,ay:0,az:0,init:false};
@@ -18255,7 +18290,7 @@ function fallTick(){ const P=Player, p=P.pos; if(P.grounded&&P.standingOn) LV.la
 const _bl=buildLevel; buildLevel=function(idx){ LV.on=isLV(idx);
   // the old RR45 corridor plan (darts, pistons, clouds, beats, lava, dark, padSink, arena lock-ins…) must not touch LVX levels
   const PL=(window.RR44&&RR44.x45&&RR44.x45.PLAN)||null, pk=LV.on&&L0(idx)?keyOf2(L0(idx)):null, saved=PL&&pk?PL[pk]:undefined; if(PL&&pk) PL[pk]={};
-  let r; try{ r=_bl.apply(this,arguments); } finally { if(PL&&pk){ if(saved===undefined) delete PL[pk]; else PL[pk]=saved; } } try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} try{ (LV.envHidden||[]).forEach(o=>o.visible=true); LV.envHidden=[]; if(LV.on){ const env=scene.getObjectByName('RR44_ENVIRONMENT'); env&&env.children.forEach(o=>{ if(o.isMesh&&o.visible&&o.material&&o.material.type==='MeshStandardMaterial'){ o.visible=false; LV.envHidden.push(o); } }); } }catch(e){} /* the corridor terrain (dunes/ridges along x=0) cuts into LVX levels; LVX art has its own floor + backdrop */ try{ LV.setMood&&LV.setMood(null); LV.moodCur=null; LV.moodPending=LV.on?((LV.defs[LV.key]||{}).mood||null):null; }catch(e){ console.warn("[LVX] mood",e); } if(!LV.on) return r;
+  let r; try{ r=_bl.apply(this,arguments); } finally { if(PL&&pk){ if(saved===undefined) delete PL[pk]; else PL[pk]=saved; } } try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} try{ (LV.envHidden||[]).forEach(o=>o.visible=true); LV.envHidden=[]; if(LV.on){ const env=scene.getObjectByName('RR44_ENVIRONMENT'); env&&env.children.forEach(o=>{ if(o.isMesh&&o.visible&&o.material&&o.material.type==='MeshStandardMaterial'){ o.visible=false; LV.envHidden.push(o); } }); const th=LV.L&&LV.L.theme, DD=Object.assign({},(LV.DRESS&&(LV.DRESS[th]||LV.DRESS.jungle))||{},(LV.L&&LV.L.dressSpec)||{}); if(!DD.float&&th!=='sky') env&&env.children.forEach(o=>{ const u=o.isMesh&&o.visible&&o.material&&o.material.uniforms; if(u&&u.alpha&&u.mode&&o.geometry&&o.geometry.type==='PlaneGeometry'){ o.visible=false; LV.envHidden.push(o); } }); /* corridor mist layers sit at fixed heights above the LVX floor and drown its props */ } }catch(e){} /* the corridor terrain (dunes/ridges along x=0) cuts into LVX levels; LVX art has its own floor + backdrop */ try{ LV.setMood&&LV.setMood(null); LV.moodCur=null; LV.moodPending=LV.on?((LV.defs[LV.key]||{}).mood||null):null; }catch(e){ console.warn("[LVX] mood",e); } if(!LV.on) return r;
   try{ const keep=LV.keep; if(World.goal&&World.goal.mesh){ keep.add(World.goal.mesh); World.goal.mesh.position.set(LV.goal.x,LV.goal.top,LV.goal.z); World.goal.z=LV.goal.z; }
     (World.crates||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); (World.collectibles||[]).forEach(c=>c.mesh&&keep.add(c.mesh));
     World.root.children.slice().forEach(ch=>{ if(!keep.has(ch)&&!(ch.isInstancedMesh&&ch.userData.rr44&&!ch.userData.rr45)) World.root.remove(ch); });
@@ -18641,7 +18676,7 @@ LVX.level('3-1',{name:'3-1 Conveyor Works',sub:'Ride the belts, mind the presses
     B.plat(9,{gap:2.4,dy:.6,kind:'metal',w:8}); B.cp(-3);                                                                    // CP4
     // ---- E: west to the loading bay on one long fast belt
     B.turn('W',{gap:2.2,size:7});
-    B.belt(22,{way:'with',spd:5,w:5}); B.spikes(-16,2,{phase:0}); B.spikes(-7,2,{phase:1.5}); B.apples(6);
+    B.belt(22,{way:'with',spd:5,w:5}); B.spikes(-16,2,{phase:0}); B.spikes(-7,2,{phase:2.4}); /* wave: drops just as you arrive from the first strip at belt speed */ B.apples(6);
     B.plat(14,{gap:2.6,dy:.6,kind:'metal',w:10}).apples(5); B.goal(-6);
   },
 });

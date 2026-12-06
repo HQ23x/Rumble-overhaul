@@ -44,12 +44,20 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
     const n=Math.min(4,Math.floor(W*Dp/14)); for(let i=0;i<n;i++){ let x,z; if(p.dir==='N'){ x=R()<.5?p.x0+.55:p.x1-.55; z=p.z0+.8+R()*(Dp-1.6); } else { z=p.z0+.5+R()*.4; x=p.x0+.8+R()*(W-1.6); }
       if(nearRoute(x,z,p.top,1.6)||!tops.length) continue; const t=tops[Math.floor(R()*tops.length)]; place.push([t[0],x,p.top,z,capScale(t[0],t[1]*(.8+R()*.4),2.4),R()*6.28]); } }
   // big props on the floor around the level (never in the camera strip, never on the lanes)
+  const tier=(typeof GFX!=='undefined'&&GFX.tier)||'high', keepF={low:.4,med:.65}[tier]||1, farF={low:38,med:48}[tier]||60;   /* phones: fewer, nearer floor props */
   if(floors.length){ const b=LV.bounds, fy=D.float?null:b.y0-D.drop-1; const step=D.float?14:8;
     for(let x=b.x0-60;x<=b.x1+60;x+=step) for(let z=b.z0-60;z<=b.z1+30;z+=step){ const px=x+(R()-.5)*step*.8, pz=z+(R()-.5)*step*.8; const d=distWalk(px,pz);
-      if(d<(D.float?16:13)||d>60||inCamStrip(px,pz)) continue; if(R()<.55) continue; const t=floors[Math.floor(R()*floors.length)];
+      if(d<(D.float?16:13)||d>60||inCamStrip(px,pz)) continue; if(R()<.55) continue; if(d>farF||R()>keepF) continue; const t=floors[Math.floor(R()*floors.length)];
       const y=D.float?b.y0-14+R()*(b.y1-b.y0+20):fy; const cap=d<30?14:26; // big set pieces only far from the lanes
-      place.push([t[0],px,y,pz,capScale(t[0],t[1]*(.75+R()*.5)*(1+Math.min(1,d/40)*.8),cap),R()*6.28]); } }
-  if(place.length) try{ RR_nkitBuild(place); }catch(e){ console.warn('[LVX] dress',e); }
+      place.push([t[0]+'_lo',px,y,pz,capScale(t[0],t[1]*(.75+R()*.5)*(1+Math.min(1,d/40)*.8),cap),R()*6.28]); } }   /* _lo = no shadow (far valley props) */
+  /* build in 80 m cells: every cell's instanced meshes get one bounding sphere and are hidden when it is off screen (three can't cull
+     an InstancedMesh by its instances, so before this every prop was drawn every frame, mostly twice with the shadow pass) */
+  LV.cull=[]; const cells={}; place.forEach(p=>{ const k=Math.floor(p[1]/80)+','+Math.floor(p[3]/80); (cells[k]=cells[k]||[]).push(p); });
+  for(const k in cells){ const before=new Set(World.root.children); try{ RR_nkitBuild(cells[k]); }catch(e){ console.warn('[LVX] dress',e); continue; }
+    const box=new THREE.Box3(), tb=new THREE.Box3(), m4=new THREE.Matrix4(); const ims=[];
+    World.root.children.forEach(c=>{ if(before.has(c)||!c.isInstancedMesh) return; ims.push(c); const g=c.geometry; if(!g.boundingBox) g.computeBoundingBox();
+      for(let i=0;i<c.count;i++){ c.getMatrixAt(i,m4); tb.copy(g.boundingBox).applyMatrix4(m4); box.union(tb); } });
+    if(ims.length&&!box.isEmpty()){ const sp=box.getBoundingSphere(new THREE.Sphere()); ims.forEach(im=>im.frustumCulled=false); LV.cull.push({ims,sp}); } }
   LV.dressCount=place.length; };
 })();
 // ---------------- bonus placement: pickup lines on bare walkways + crate stashes on wide pads (off the running lane) ----------------
@@ -80,4 +88,7 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
           if(type==='bounce') for(let k=0;k<4;k++) placeLumen({x,d:-z,y:p.top+3.2+k*1.1}); } }
     }
     LV.bonusInfo={lines,crates,pads}; };
+  const FR=new THREE.Frustum(), PM=new THREE.Matrix4();
+  const _t=LV.hzTick; LV.hzTick=function(dt){ _t(dt); if(!LV.cull||!LV.cull.length) return; camera.updateMatrixWorld(); PM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
+    for(const c of LV.cull){ const v=FR.intersectsSphere(c.sp); if(c.v!==v){ c.v=v; c.ims.forEach(im=>im.visible=v); } } };
 })();

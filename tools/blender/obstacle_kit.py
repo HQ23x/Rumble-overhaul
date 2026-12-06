@@ -94,7 +94,7 @@ pieces.append(join([dome, under] + spots, 'O_SpringCap_Mush'))
 base = cyl(.85, .12, 28, (0, -.09, 0)); finish(base, M_DARK, .03)
 coil = []
 for k in range(3):
-    bpy.ops.mesh.primitive_torus_add(major_radius=.55, minor_radius=.05, location=G(0, -.02 + k * .07, 0)); t = bpy.context.object; finish(t, M_STEEL); coil.append(t)
+    bpy.ops.mesh.primitive_torus_add(major_radius=.55, minor_radius=.05, major_segments=28, minor_segments=6, location=G(0, -.02 + k * .07, 0)); t = bpy.context.object; finish(t, M_STEEL); coil.append(t)
 pieces.append(join([base] + coil, 'O_SpringBase_Pad'))
 plate = cyl(.72, .14, 28); finish(plate, M_DARK, .03)
 chev = []
@@ -139,7 +139,7 @@ br = box(.6, .3, .6, (0, 0, 0)); finish(br, M_DARK, .03)
 links = []
 for side in (-.45, .45):
     for k in range(9):
-        bpy.ops.mesh.primitive_torus_add(major_radius=.13, minor_radius=.035, location=G(side, -.35 - k * .5, 0)); t = bpy.context.object
+        bpy.ops.mesh.primitive_torus_add(major_radius=.13, minor_radius=.035, major_segments=10, minor_segments=5, location=G(side, -.35 - k * .5, 0)); t = bpy.context.object
         t.rotation_euler = (math.pi / 2, 0, (k % 2) * math.pi / 2) ; bpy.ops.object.transform_apply(rotation=True); finish(t, M_DARK); links.append(t)
 log = cyl(.55, 1.6, 20, (0, -5.3, 0), axis='x'); noise_disp(log, .02, 3); finish(log, M_WOOD, .03)
 bands = [finish(cyl(.6, .12, 20, (x, -5.3, 0), axis='x'), M_DARK, .01) for x in (-.6, 0, .6)]
@@ -327,7 +327,7 @@ pieces.append(join([bo, moss], 'O_Boulder'))
 # ---- updraft fan (2.2 x .15 x 2.2, origin bottom): round housing, grille, blades (O_FanBlades spins in the game)
 fh = cyl(1.1, .15, 36, (0, .075, 0), 1.04); finish(fh, M_DARK, .03)
 fr = []
-bpy.ops.mesh.primitive_torus_add(major_radius=.98, minor_radius=.06, location=G(0, .16, 0)); fr.append(finish(bpy.context.object, M_STEEL))
+bpy.ops.mesh.primitive_torus_add(major_radius=.98, minor_radius=.06, major_segments=32, minor_segments=6, location=G(0, .16, 0)); fr.append(finish(bpy.context.object, M_STEEL))
 for k in range(4):
     a = k * math.pi / 4; b_ = box(1.9, .03, .05, (0, .17, 0)); b_.rotation_euler = (0, 0, a); bpy.ops.object.transform_apply(rotation=True); finish(b_, M_STEEL); fr.append(b_)
 fr += [finish(box(.3, .04, .12, (math.cos(a) * .95, .16, math.sin(a) * .95)), M_YEL) for a in (0, math.pi / 2, math.pi, 3 * math.pi / 2)]

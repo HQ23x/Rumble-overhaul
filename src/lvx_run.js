@@ -16,6 +16,7 @@ LV.build=function(L){ const key=keyOf2(L), def=LV.defs[key]; LV.on=true; LV.key=
   Game.hintQueue=[];
   LV.keep=new Set(World.root.children.filter(c=>!before.has(c)));
   LV.bounds=LV.walk.reduce((b,w)=>({x0:Math.min(b.x0,w.x0),x1:Math.max(b.x1,w.x1),z0:Math.min(b.z0,w.z0),z1:Math.max(b.z1,w.z1),y0:Math.min(b.y0,w.top),y1:Math.max(b.y1,w.yTop)}),{x0:1e9,x1:-1e9,z0:1e9,z1:-1e9,y0:1e9,y1:-1e9});
+  try{ LV.deepen(); }catch(e){ console.warn('[LVX] deepen',e); }
   LV.overlaps=[]; for(let i=0;i<LV.walk.length;i++) for(let j=i+2;j<LV.walk.length;j++){ const a=LV.walk[i], b=LV.walk[j]; if(a.x0<b.x1-.05&&b.x0<a.x1-.05&&a.z0<b.z1-.05&&b.z0<a.z1-.05&&Math.abs(a.top-b.top)<4.6) LV.overlaps.push([i,j,+a.top.toFixed(1),+b.top.toFixed(1)]); }
   if(LV.overlaps.length) console.warn('[LVX] overlapping walkways',key,JSON.stringify(LV.overlaps.slice(0,8)));
   if(def.dress) try{ def.dress(B,LV.L); }catch(e){ console.warn('[LVX] dress',e); }
@@ -23,6 +24,15 @@ LV.build=function(L){ const key=keyOf2(L), def=LV.defs[key]; LV.on=true; LV.key=
   LV.artLoad=LV.artLoad||null; };
 const ART=LV.ART;
 
+// ---------------- solid rock: static platform colliders reach down as far as their Blender rock pillar (level floor, or 4.4 m above a
+// walkway underneath — the same rule as level_art.py), so you can't fall or walk into the side of a pillar. Decks and clouds stay thin.
+LV.deepen=function(){ const th=LV.L.theme, D=Object.assign({},(LV.DRESS&&(LV.DRESS[th]||LV.DRESS.jungle))||{},LV.L.dressSpec||{}); if(D.float||th==='sky') return;
+  const FY=LV.bounds.y0-(D.drop==null?12:D.drop);
+  for(const p of LV.pieces){ if(p.t!=='plat'||!p.solid||p.kind==='deck'||p.kind==='cloud') continue;
+    let bottom=FY-1; const below=LV.walk.filter(w=>w.yTop<p.top-.5&&w.x1>p.x0-.3&&w.x0<p.x1+.3&&w.z1>p.z0-.3&&w.z0<p.z1+.3);
+    if(below.length){ bottom=Math.max(...below.map(w=>w.yTop))+4.4; if(bottom>=p.top-1) continue; }
+    const s=p.solid, top=s.c.y+s.h.y, old=2*s.h.y; if(bottom>=top-old) continue;
+    s.h.y=(top-bottom)/2; s.c.y=top-s.h.y; if(s.mesh&&s.mesh.position!==s.c&&!s.mesh.children.length) s.mesh.position.y=s.c.y; } };
 // ---------------- camera: side view on east/west paths, behind view on north paths ----------------
 const RIG={ side:{r:13.5,h:3.6,lookH:2.0,ahead:0,lead:5}, behind:{r:9.5,h:5.2,lookH:1.4,ahead:7,lead:0}, climb:{r:14.5,h:4.6,lookH:3.4,ahead:0,lead:0} };
 const cam={r:9,h:4,lookH:2,ahead:4,lead:0,ax:0,ay:0,az:0,init:false};
@@ -53,7 +63,7 @@ function fallTick(){ const P=Player, p=P.pos; if(P.grounded&&P.standingOn) LV.la
 const _bl=buildLevel; buildLevel=function(idx){ LV.on=isLV(idx);
   // the old RR45 corridor plan (darts, pistons, clouds, beats, lava, dark, padSink, arena lock-ins…) must not touch LVX levels
   const PL=(window.RR44&&RR44.x45&&RR44.x45.PLAN)||null, pk=LV.on&&L0(idx)?keyOf2(L0(idx)):null, saved=PL&&pk?PL[pk]:undefined; if(PL&&pk) PL[pk]={};
-  let r; try{ r=_bl.apply(this,arguments); } finally { if(PL&&pk){ if(saved===undefined) delete PL[pk]; else PL[pk]=saved; } } try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} try{ (LV.envHidden||[]).forEach(o=>o.visible=true); LV.envHidden=[]; if(LV.on){ const env=scene.getObjectByName('RR44_ENVIRONMENT'); env&&env.children.forEach(o=>{ if(o.isMesh&&o.visible&&o.material&&o.material.type==='MeshStandardMaterial'){ o.visible=false; LV.envHidden.push(o); } }); } }catch(e){} /* the corridor terrain (dunes/ridges along x=0) cuts into LVX levels; LVX art has its own floor + backdrop */ try{ LV.setMood&&LV.setMood(null); LV.moodCur=null; LV.moodPending=LV.on?((LV.defs[LV.key]||{}).mood||null):null; }catch(e){ console.warn("[LVX] mood",e); } if(!LV.on) return r;
+  let r; try{ r=_bl.apply(this,arguments); } finally { if(PL&&pk){ if(saved===undefined) delete PL[pk]; else PL[pk]=saved; } } try{ LV.setDark&&LV.setDark(LV.on&&!!(LV.defs[LV.key]||{}).dark); }catch(e){} try{ (LV.envHidden||[]).forEach(o=>o.visible=true); LV.envHidden=[]; if(LV.on){ const env=scene.getObjectByName('RR44_ENVIRONMENT'); env&&env.children.forEach(o=>{ if(o.isMesh&&o.visible&&o.material&&o.material.type==='MeshStandardMaterial'){ o.visible=false; LV.envHidden.push(o); } }); const th=LV.L&&LV.L.theme, DD=Object.assign({},(LV.DRESS&&(LV.DRESS[th]||LV.DRESS.jungle))||{},(LV.L&&LV.L.dressSpec)||{}); if(!DD.float&&th!=='sky') env&&env.children.forEach(o=>{ const u=o.isMesh&&o.visible&&o.material&&o.material.uniforms; if(u&&u.alpha&&u.mode&&o.geometry&&o.geometry.type==='PlaneGeometry'){ o.visible=false; LV.envHidden.push(o); } }); /* corridor mist layers sit at fixed heights above the LVX floor and drown its props */ } }catch(e){} /* the corridor terrain (dunes/ridges along x=0) cuts into LVX levels; LVX art has its own floor + backdrop */ try{ LV.setMood&&LV.setMood(null); LV.moodCur=null; LV.moodPending=LV.on?((LV.defs[LV.key]||{}).mood||null):null; }catch(e){ console.warn("[LVX] mood",e); } if(!LV.on) return r;
   try{ const keep=LV.keep; if(World.goal&&World.goal.mesh){ keep.add(World.goal.mesh); World.goal.mesh.position.set(LV.goal.x,LV.goal.top,LV.goal.z); World.goal.z=LV.goal.z; }
     (World.crates||[]).forEach(c=>c.mesh&&keep.add(c.mesh)); (World.collectibles||[]).forEach(c=>c.mesh&&keep.add(c.mesh));
     World.root.children.slice().forEach(ch=>{ if(!keep.has(ch)&&!(ch.isInstancedMesh&&ch.userData.rr44&&!ch.userData.rr45)) World.root.remove(ch); });

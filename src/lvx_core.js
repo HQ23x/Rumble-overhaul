@@ -85,7 +85,7 @@ diffuseColor.rgb*=.82+.3*flv; diffuseColor.rgb+=vec3(.55,.65,.7)*flr*.35+vec3(1.
 totalEmissiveRadiance*=.55+1.1*smoothstep(.3,.75,flv)+.6*flr;`:''));
   }; m.needsUpdate=true; }
 /* close-up grain for the baked level art: two octaves of triplanar value noise in world space (the bake is ~16 px/m) */
-function detailMat(m,kind){ const tier=(typeof GFX!=='undefined'&&GFX.tier)||'high', bump=tier!=='low', fine=tier==='high'||tier==='ultra';
+function detailMat(m,kind){ const tier=(typeof GFX!=='undefined'&&GFX.tier)||'high', bump=tier!=='low'&&!/nobump/.test(location.search), fine=tier==='high'||tier==='ultra';
   (Array.isArray(m)?m:[m]).forEach(mm=>{ if(!mm||mm.userData.lvDetail) return; mm.userData.lvDetail=true;
   /* high-end surface detail with no extra textures: triplanar value noise (3 octaves) for albedo grain + a macro tint,
      ridged cracks on rock, and a bump normal from the noise gradient (finite differences, view-space). Phones on "low" skip the bump. */
@@ -141,7 +141,7 @@ function Builder(L){
     const top=B.c.y+dy, r=B.rect(gap,gap+len,off-w/2,off+w/2);
     const col=collider(r.x0,r.x1,top-(o.th||TH),top,r.z0,r.z1); if(o.slick) col.solid.slick=true; if(o.conv){ col.solid.data.conv=o.conv[0]; col.solid.data.convAxis=o.conv[1]; }
     B.walk(r,top); B.zone(r,top,o.zone);
-    const p=B.piece({t:'plat',kind,x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,slick:!!o.slick,depth:o.depth});
+    const p=B.piece({t:'plat',kind,x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,slick:!!o.slick,depth:o.depth}); Object.defineProperty(p,'solid',{value:col.solid,enumerable:false});
     const T=THEMES[L.theme]||THEMES.jungle, fc=kind==='deck'||kind==='metal'?T.deck:T.rock, cap=kind==='deck'||kind==='metal'?T.deck:o.slick?0x9ad0e8:T.cap;
     const fb=reg(fbBox(r.x0,r.x1,top-(kind==='deck'?.5:Math.min(3,o.depth||2)),top,r.z0,r.z1,fc,cap,o.slick?{roughness:.25}:null)); LV.fallback.push(fb);
     let endWp=null; if(!o.noWp){ const jo=B.jumpOpts(gap,dy); const land=Math.min(gap+1.3,gap+len/2); B.wp(land,off,top,Object.assign(jo,(o.wait||B.c._nextWait)?{c:o.wait||B.c._nextWait}:{},o.wpo||{}));

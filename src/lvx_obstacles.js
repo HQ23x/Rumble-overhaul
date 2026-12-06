@@ -64,6 +64,15 @@
       const put=(n,x,y,z,ry,sz)=>{ const c=get(n); if(!c) return; c.position.set(x,y,z); c.rotation.y=ry; if(sz) c.scale.z=sz; LV.reg(c); };
       if(b.axis==='z'){ put('O_BeltRail',r.x0+.11,b.top,cz,0,D); put('O_BeltRail',r.x1-.11,b.top,cz,0,D); for(const z of [r.z0+.2,r.z1-.2]) { const c=get('O_BeltRoller'); if(c){ c.position.set(cx,b.top-.22,z); c.scale.x=W-.3; LV.reg(c); SPIN.push([c,'x',b.spd/.3]); } } }
       else { put('O_BeltRail',cx,b.top,r.z0+.11,Math.PI/2,W); put('O_BeltRail',cx,b.top,r.z1-.11,Math.PI/2,W); for(const x of [r.x0+.2,r.x1-.2]){ const c=get('O_BeltRoller'); if(c){ c.position.set(x,b.top-.22,cz); c.rotation.y=Math.PI/2; c.scale.x=D-.3; LV.reg(c); SPIN.push([c,'x',b.spd/.3]); } } } });
+    // ---- mech3: sweepers, cannons, gates, tide water
+    (HZ.sweepers||[]).forEach(s=>{ const post=s.g.children[0]; if(post&&wrap(post,'O_SweepPost',c=>c.position.y=-.55)) hide(post); const cap=s.g.children[2]; if(cap&&cap.isMesh&&!cap.userData.lvUp){ cap.userData.lvUp=true; cap.position.y=1.12; cap.scale.set(.8,.6,.8); }
+      const n=s.look==='blade'?'O_SweepBlade':s.look==='beam'?'O_SweepBeam':'O_SweepLog'; if(wrap(s.bar,n,c=>c.scale.set(2*s.R,1,1))) hide(s.bar); });
+    (HZ.cannons||[]).forEach(c=>{ const base=c.g.children[0]; if(base&&wrap(base,'O_CannonBase',k=>k.position.y=-.2)) hide(base);
+      if(wrap(c.tube,'O_CannonTube')){ hide(c.tube); c.g.traverse(o=>{ if(o.isMesh&&o.geometry&&o.geometry.type==='TorusGeometry') o.visible=false; }); } });
+    (HZ.gates||[]).forEach(h=>{ h.g.children.forEach(o=>{ if(!o.isMesh||o===h.lamp||o.userData.lvObs) return; const t=o.geometry&&o.geometry.type;
+      if(t==='CylinderGeometry'){ const hh=(o.geometry.parameters.height||3.4)/3.4; if(wrap(o,'O_GateBar',c=>c.scale.set(1,hh,1))) hide(o); }
+      else if(t==='BoxGeometry'){ const p=o.geometry.parameters; const along=p.width>p.depth; if(wrap(o,'O_GateBeam',c=>{ c.scale.set(Math.max(p.width,p.depth),1,1); if(!along) c.rotation.y=Math.PI/2; })) hide(o); } }); });
+    if(LV.tide&&LV.tide.planes&&LV.tide.planes.length){ const wm=LV.OBS.waterMat(); LV.tide.planes.forEach(pl=>{ if(pl.mesh.userData.lvWater) return; pl.mesh.userData.lvWater=true; pl.mesh.material=wm; const gp=pl.mesh.geometry.parameters, uv=pl.mesh.geometry.attributes.uv; for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*gp.width/7,uv.getY(i)*gp.height/7); uv.needsUpdate=true; pl.mesh.renderOrder=2; }); }
     if(World.goal&&World.goal.orb&&regeo(World.goal.orb,'O_Gem')){ const m=World.goal.orb.material; m.emissiveIntensity=.32; m.flatShading=true; m.metalness=.55; m.roughness=.1; m.needsUpdate=true; }
     World.root.traverse(o=>{ if(o.name==='RR_BREAKABLE') o.children.forEach(c=>{ if(c.isMesh&&c.geometry&&c.geometry.type==='TorusGeometry') regeo(c,'O_Halo'); }); });
   };
@@ -82,6 +91,14 @@
     const off=g.position.y-mn; g.userData.lvGround=true; if(Math.abs(off)>.04&&Math.abs(off)<6) md.position.y+=off+.02; } }
   LV.groundEnemies=groundEnemies;
   const SPIN=[]; LV.OBS.spin=SPIN;
+  /* bog/tide water: murky green with soft ripples, scrolled in hzTick; one material shared by every tide plane */
+  let WM=null; LV.OBS.waterMat=()=>{ if(WM) return WM; const S=256, cv=document.createElement('canvas'); cv.width=cv.height=S; const x=cv.getContext('2d');
+    x.fillStyle='#2f5e50'; x.fillRect(0,0,S,S); let sd=7; const rn=()=>((sd=(sd*16807)%2147483647)/2147483647);
+    for(let i=0;i<70;i++){ const cx=rn()*S, cy=rn()*S, r=6+rn()*26; for(const ox of [-S,0,S]) for(const oy of [-S,0,S]){ x.strokeStyle='rgba(170,230,200,'+(.05+rn()*.12)+')'; x.lineWidth=1+rn()*2; x.beginPath(); x.ellipse(cx+ox,cy+oy,r,r*.55,0,0,6.283); x.stroke(); } }
+    for(let i=0;i<140;i++){ x.fillStyle='rgba(220,255,230,'+(rn()*.18)+')'; x.fillRect(rn()*S,rn()*S,1+rn()*3,1); }
+    const t=new THREE.CanvasTexture(cv); t.wrapS=t.wrapT=THREE.RepeatWrapping; 
+    WM=new THREE.MeshStandardMaterial({map:t,color:0xbfe8d0,transparent:true,opacity:.84,roughness:.12,metalness:.05,emissive:0x0e2a22,depthWrite:false}); WM.userData.rr44=true; return WM; };
+  LV.OBS.waterTick=dt=>{ if(WM&&WM.map){ WM.map.offset.x+=dt*.012; WM.map.offset.y+=dt*.007; } };
   const _hc=LV.hzClear; LV.hzClear=function(){ _hc(); SPIN.length=0; };
-  const _ht=LV.hzTick; LV.hzTick=function(dt){ _ht(dt); try{ groundEnemies(); }catch(_){} for(const [o,ax,v] of SPIN) o.rotation[ax]+=v*dt; for(const s of HZ.shots) if(s.m.userData.spin){ s.m.rotation.y+=dt*7; s.m.rotation.x+=dt*4; } };
+  const _ht=LV.hzTick; LV.hzTick=function(dt){ _ht(dt); try{ groundEnemies(); }catch(_){} for(const [o,ax,v] of SPIN) o.rotation[ax]+=v*dt; LV.OBS.waterTick(dt); for(const s of HZ.shots) if(s.m.userData.spin){ s.m.rotation.y+=dt*7; s.m.rotation.x+=dt*4; } };
 })();

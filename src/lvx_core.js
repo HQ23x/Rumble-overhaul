@@ -182,9 +182,9 @@ function Builder(L){
     (LV.HZ.walkers||[]).forEach(g=>{ if(Math.abs(g.top-c.top)>.4) return; const al=g.ax==='x'?c.x:c.z, ot=g.ax==='x'?c.z:c.x; if(Math.abs(g.other-ot)>2.5||al<g.a-2||al>g.b+2) return;
       const lo=(al-2.2)-g.a, hi=g.b-(al+2.2); if(lo>=hi&&lo>=1){ g.b=al-2.2; } else if(hi>=1){ g.a=al+2.2; } else return; g.pos=(g.a+g.b)/2; });
     return B; };
-  B.goal=(a)=>{ const p=B.pt(a==null?-B.last.len/2:a,B.c.lat); LV.goal={x:p.x,z:p.z,top:B.last.top,r:B.last.r}; B.wp(a==null?-B.last.len/2:a,B.c.lat,B.last.top); return B; };
+  B.goal=(a)=>{ const p=B.pt(a==null?-B.last.len/2:a,B.c.lat); LV.goal={x:p.x,z:p.z,top:B.last.top,r:B.last.r}; { /* nothing to collect past the finish: drop pickups on this platform beyond the gate */ const D=DIRS[B.c.dir], r=B.last.r, g=p[D.ax]; for(let i=World.collectibles.length-1;i>=0;i--){ const q=World.collectibles[i], m=q.mesh; if(!m||q.kind==='relic') continue; const P=m.position; if(P.x<r.x0-.5||P.x>r.x1+.5||P.z<r.z0-.5||P.z>r.z1+.5||(P[D.ax]-g)*D.s<.6) continue; if(m.parent) m.parent.remove(m); World.collectibles.splice(i,1); } } B.wp(a==null?-B.last.len/2:a,B.c.lat,B.last.top); return B; };
   // ---- side branch: build an optional bit (secret alcove, upper route) with a copy of the cursor; it is not on the bot route
-  B.branch=(fn)=>{ const save=JSON.parse(JSON.stringify(B.c)), rl=LV.route.length, seg=B.seg, last=B.last, ib=B.inBr; B.inBr=true; try{ fn(B); } finally { B.inBr=ib; } LV.route.length=rl; Object.assign(B.c,save); B.seg=seg; B.last=last; return B; };
+  B.branch=(fn)=>{ const save=JSON.parse(JSON.stringify(B.c)), nw=B.c._nextWait, rt=LV.route.slice(), seg=B.seg, last=B.last, lastEnd=last&&last.endWp, ib=B.inBr; B.inBr=true; try{ fn(B); } finally { B.inBr=ib; } /* restore the route by content: a launcher (spring) in a branch pops the main platform's exit waypoint */ LV.route.length=0; rt.forEach(w=>LV.route.push(w)); Object.assign(B.c,save); B.c._nextWait=nw; B.seg=seg; B.last=last; if(last) last.endWp=lastEnd; return B; };
   return B; }
 LV.Builder=Builder;
 LV.DIRS=DIRS; LV.TH=TH; LV.solidOut=solidOut; LV.solidIn=solidIn;

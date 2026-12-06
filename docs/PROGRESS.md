@@ -136,3 +136,38 @@ Dressing: floor props are capped by real size (14 m near the lanes, 26 m far awa
 - TRELLIS (multi-view: front/side/back from reference/Enemies) → clean_enemies.py → polish_enemies.py → rig_enemies.py: **boltbot** (stiff robot march, zap), **buzzdrone** (spinning rotors, lunge), **sheep** (bouncy trot, horn ram; cleaner turns it 180°).
 - Factory levels: walkers are boltbots (armoured ones = spin only), shooters are buzzdrones. Sky levels: walkers are sheep. 4-1: the checkpoint moved to the landing side, the sheep patrols the far end.
 - Kite and soldier: the free ZeroGPU quota ran out after three models; run `enemy_models/generate_queue.sh` again after the reset (it skips finished ones).
+
+## Pickup counts and unique levels (2026-12-06, sixth request)
+
+- Pickups: every level had 2 apples past the goal (the last platform's apples ran past `goal(-6)`); `B.goal` now removes pickups beyond the gate. The total counts what can really be collected: loose pickups + 5 per mystery crate (always 5 now; the extra-life chance stays) + 1 per basic/metal crate. Audit: `tools/dev/audit_apples.js`.
+- Results card: Enemies defeated and Deaths tiles (4 × 2 grid, fits 844×390).
+- New mechanics (src/lvx_mech3.js): sweeper, cannon, tide, gate. Blender models in obstacle_kit.py: O_SweepPost/Log/Blade/Beam, O_CannonBase/Tube, O_GateBar/Beam; tide water = scrolling ripple material.
+- Every level now has its own signature and shape (redesigned: 1-2, 2-3, 3-3, 4-3, 5-1, 5-2, 5-3, 6-1, 6-2, 6-3, 7-1, 7-2, 7-3, 8-1, 8-2, 8-3; level art rebuilt for all of them):
+
+| Level | Signature | Shape |
+|---|---|---|
+| 1-1 | jump pads | mixed, original |
+| 1-2 | lily pads + rolling logs | river side-scroller, down then up |
+| 2-1 | buttons + timed platforms | original |
+| 2-2 | crumbling floors + bridges | original |
+| 2-3 | sweepers | climb out of the tomb, behind view |
+| 3-1 | conveyor belts | original |
+| 3-2 | geysers + fire | original |
+| 3-3 | cannons | island hopping north |
+| 4-1 | updrafts + wind | original |
+| 4-2 | blinking platforms + divers | original |
+| 4-3 | pendulum blades + lifts | vertical tower |
+| 5-1 | darkness (lantern, blackout gallery) | winding cave with a two-route hub |
+| 5-2 | minecart rails | ravine side-scroller, down then up |
+| 5-3 | falling crystals + collapsing bridges | escape north, one long side crossing |
+| 6-1 | ice + wind gusts | cliff side-scroller climbing east |
+| 6-2 | sliding ice ledges | vertical climb beside the frozen falls |
+| 6-3 | snowball avalanche | ridge run north on wide lanes |
+| 7-1 | tide (bog floods and drains) | bog side-scroller |
+| 7-2 | root maze, 3 junctions | hub/maze with alternative routes |
+| 7-3 | enemy gates (frog clearings) | arenas north |
+| 8-1 | steam vents + diving drones | rooftop side-scroller |
+| 8-2 | orbiting gears | vertical tower |
+| 8-3 | sweepers + crushers finale | gauntlet north, side-on finish |
+
+- Engine fixes found on the way: push `head`/`gap` options (wind did nothing on lane-locked side paths); `B.branch` restores the main route by content (a branch spring leaked into the bot route); cannon flight follows the exact arc and stops on landing; blade bot timing on west/north blades; gate counts the foes placed before it (`B._foes`), spans the platform, 5.8 m tall; lane lock resets on level start/respawn (pressing Next dropped Rumble off the new start and cost a life).

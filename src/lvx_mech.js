@@ -84,9 +84,13 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
   B.push=(a,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, w=B.c.w, ax=LV.DIRS[B.c.dir].ax; const p=B.pt(a,B.c.lat);
     const vis=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.4,4.4,14,1,true),new THREE.MeshBasicMaterial({color:o.color||0xe8f4ff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
     vis.material.userData.rr44=true; vis.position.set(p.x,top+2.2,p.z); reg(vis);
-    const dirv=ax==='x'?{x:0,z:1}:{x:(o.toward||1),z:0};
+    /* side lanes are lane-locked (depth velocity is zeroed), so a push toward the camera did nothing there: head:true blows back along
+       the path instead (a head wind), on any lane. gap:true = the gust sits over the gap ahead (a>0): no walk-through waypoints, the
+       next platform's landing waits for the lull instead. */
+    const sd=LV.DIRS[B.c.dir].s, dirv=o.head?(ax==='x'?{x:-sd,z:0}:{x:0,z:1}):ax==='x'?{x:0,z:1}:{x:(o.toward||1),z:0};
     const h={x:p.x,z:p.z,top,ph,vis,ax,dirv,force:o.force||9.5}; HZ.push.push(h); B.piece({t:'push',x:p.x,z:p.z,top,kind:o.kind||'steam'});
-    const P=3.2; B.hzw({x:B.pt(a-1.9,B.c.lat).x,z:B.pt(a-1.9,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.3&&P-u>1.0; }});
+    const P=3.2; if(o.gap){ const pw=B.c._nextWait; B.c._nextWait=()=>{ const u=per(LV.t,ph,P); return u>=1.35&&u<2.1&&(!pw||pw()); }; return B; }
+    B.hzw({x:B.pt(a-1.9,B.c.lat).x,z:B.pt(a-1.9,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.3&&P-u>1.0; }});
     B.hzw({x:B.pt(a+1.8,B.c.lat).x,z:B.pt(a+1.8,B.c.lat).z,y:top,r:.6}); return B; };
   // ---- crusher: a stone block that slams down onto the path (3.4 s cycle: down at .0–.5, rises slowly)
   B.crusher=(a,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, w=B.c.w; const r=B.rect(a-1.1,a+1.1,B.c.lat-w/2+.1,B.c.lat+w/2-.1);
@@ -100,7 +104,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const bl=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,1.6,14),LV.mat(o.color||0x7a5a3a,{vertexColors:false})); bl.rotation.z=Math.PI/2; bl.position.y=-5.3; if(ax==='x'){ bl.rotation.z=0; bl.rotation.x=Math.PI/2; } piv.add(bl); reg(piv);
     const h={p,top,ph,piv,ax,w:B.c.w}; HZ.blades.push(h); B.piece({t:'blade',x:p.x,z:p.z,top});
     const sg=Math.sign(B.pt(a+1,B.c.lat)[ax]-p[ax])||1; // travel direction along the swing axis: go just after the blade passes, following it
-    B.hzw({x:B.pt(a-4.8,B.c.lat).x,z:B.pt(a-4.8,B.c.lat).z,y:top,r:.5,c:()=>{ const f=(LV.t+ph)*2*Math.PI/3.2, sn=Math.sin(f), cs=Math.cos(f); return sg*sn>.05&&sg*sn<.45&&cs>0; }});
+    /* stay: only leave the wait spot inside the window (without it the bot crept up between windows and left at a random phase -> blade hits) */ B.hzw({x:B.pt(a-4.8,B.c.lat).x,z:B.pt(a-4.8,B.c.lat).z,y:top,r:.5,stay:1,c:()=>{ const f=(LV.t+ph)*2*Math.PI/3.2, sn=Math.sin(f), cs=Math.cos(f); return sg*sn>.05&&sg*sn<.45&&sg*cs>0; /* sg*cs: moving away along the travel direction (plain cs>0 was wrong for W and N blades: it sent the bot in as the blade swung back) */ }});
     B.hzw({x:B.pt(a+4.8,B.c.lat).x,z:B.pt(a+4.8,B.c.lat).z,y:top,r:.6}); return B; };
   // ---- enemies ----
   const model=(name)=>{ try{ return window.RR51?RR51.make(name):null; }catch(_){ return null; } };

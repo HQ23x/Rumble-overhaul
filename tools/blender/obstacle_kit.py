@@ -14,6 +14,9 @@ src/lvx_mech*.js (game axes: y up), so the game only swaps geometry + material a
   O_Gear / O_Arm                         toothed hub (r .6, axis y) / riveted girder 1 m tall (game scales y = R)
   O_Post / O_Beam                        pendulum gantry: iron post 6.7 m (origin bottom) / beam 1 m along x, centred
   O_Icicle / O_Stalactite / O_Rivet      r .55 h 1.8 along +y, centred (the game flips them to point down)
+  O_SweepPost / O_SweepLog|Blade|Beam    sweeper pivot (origin bottom, h 1.1) / bars 1 m along x, centred (scaled to 2R)
+  O_CannonBase / O_CannonTube            carriage (origin bottom) / barrel along y, centred, h 1.6, rim on top
+  O_GateBar / O_GateBeam                 spear bar (h 3.4 centred) / strapped beam 1 m along x, centred
 """
 import bpy, bmesh, sys, os, math, random
 from mathutils import Vector, Matrix
@@ -420,6 +423,71 @@ bfl = [finish(box(1, .05, .34, (0, y, 0)), M_DARK, .01) for y in (-.17, .17)]
 briv = [finish(sphere(.03, (x, 0, .14), 1), M_BRASS) for x in (-.4, -.2, 0, .2, .4)]
 pieces.append(join([bm_] + bfl + briv, 'O_Beam'))
 
+# ================= pass 6: mech3 hazards (sweeper, cannon, gate) =================
+M_IRON2 = mat('IronWarm', 0x4a4038, .6, .3); M_RED2 = mat('CannonRed', 0xa83a28, .45, .1); M_BORE = mat('Bore', 0x141210, .9)
+M_STRAP = mat('Strap', 0x2e2a28, .5, .3)
+# ---- sweeper post (origin bottom, h 1.1, r .34): carved stone drum with iron collar + bronze pivot
+sp1 = cyl(.36, .5, 16, (0, .25, 0), .42); noise_disp(sp1, .015, 3); finish(sp1, M_STONE2, .03)
+sp2 = cyl(.27, .6, 16, (0, .8, 0), .3); finish(sp2, M_STONE, .03)
+sp3 = cyl(.33, .1, 16, (0, .52, 0)); finish(sp3, M_IRON2, .02)
+spb = [finish(sphere(.04, (math.cos(k * math.pi / 4) * .34, .52, math.sin(k * math.pi / 4) * .34), 1), M_BRASS) for k in range(8)]
+pieces.append(join([sp1, sp2, sp3] + spb, 'O_SweepPost'))
+# ---- sweeper bars: 1 m along x, centred, cross-section ~.34 (game scales x to 2R)
+lgb = cyl(.17, 1, 14, (0, 0, 0), axis='x'); noise_disp(lgb, .008, 6); finish(lgb, M_WOOD, .02)
+lgs = [finish(cyl(.185, .05, 14, (x, 0, 0), axis='x'), M_STRAP) for x in (-.42, -.2, .2, .42)]
+lgk = [finish(cyl(.05, .12, 6, (x, .19 if k % 2 else -.19, 0), 0.), M_STEEL, 0, 1, False) for k, x in enumerate((-.32, -.1, .1, .32))]
+for k, s_ in enumerate(lgk):
+    if k % 2 == 0: s_.rotation_euler = (math.pi, 0, 0); bpy.ops.object.select_all(action='DESELECT'); s_.select_set(True); bpy.context.view_layer.objects.active = s_; bpy.ops.object.transform_apply(rotation=True)
+pieces.append(join([lgb] + lgs + lgk, 'O_SweepLog'))
+def blade(bm):   # flat double-edged blade, serrated, 1 m along x, height .34, thickness .06
+    N = 20; top = []; bot = []
+    for i in range(N + 1):
+        x = -.5 + i / N; tooth = .05 if i % 2 else 0.
+        top.append((x, .12 + tooth)); bot.append((x, -.12 - tooth))
+    pts = top + bot[::-1]
+    f = [bm.verts.new(Vector((x, -.03, y))) for x, y in pts]; b = [bm.verts.new(Vector((x, .03, y))) for x, y in pts]
+    bm.faces.new(f); bm.faces.new(b[::-1])
+    n = len(pts)
+    for i in range(n): bm.faces.new([f[i], b[i], b[(i + 1) % n], f[(i + 1) % n]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+bl_ = bm_obj('O_SweepBladeB', blade); finish(bl_, M_STEEL, .004, 1, False)
+blc = finish(box(.24, .2, .1, (0, 0, 0)), M_DARK, .02)
+pieces.append(join([bl_, blc], 'O_SweepBlade'))
+bmb = box(1, .3, .3, (0, 0, 0)); finish(bmb, M_WOOD2, .03)
+bms = [finish(box(.06, .34, .34, (x, 0, 0)), M_STRAP, .01) for x in (-.46, -.15, .15, .46)]
+bmr = [finish(sphere(.03, (x, 0, .17), 1), M_BRASS) for x in (-.46, -.15, .15, .46)]
+pieces.append(join([bmb] + bms + bmr, 'O_SweepBeam'))
+# ---- cannon: base carriage (origin bottom, r 1.1, h .4) + barrel (axis y, centred, h 1.6, r .95→.82, rim at the top)
+cb = cyl(1.12, .32, 24, (0, .16, 0), 1.02); finish(cb, M_IRON2, .03)
+cbr = finish(cyl(1.0, .1, 24, (0, .36, 0)), M_DARK, .02)
+cbb = [finish(cyl(.07, .08, 8, (math.cos(k * math.pi / 3) * .9, .34, math.sin(k * math.pi / 3) * .9)), M_BRASS) for k in range(6)]
+wheels = []
+for sx in (-1, 1):
+    bpy.ops.mesh.primitive_torus_add(major_radius=.34, minor_radius=.07, major_segments=20, minor_segments=6, location=G(sx * 1.08, .34, 0)); t = bpy.context.object
+    t.rotation_euler = (0, math.pi / 2, 0); bpy.ops.object.transform_apply(rotation=True); finish(t, M_WOOD2); wheels.append(t)
+    hub = cyl(.1, .12, 10, (sx * 1.08, .34, 0), axis='x'); finish(hub, M_BRASS); wheels.append(hub)
+    wheels.append(finish(cyl(.3, .06, 20, (sx * 1.08, .34, 0), axis='x'), M_WOOD))
+pieces.append(join([cb, cbr] + cbb + wheels, 'O_CannonBase'))
+ct = cyl(.95, 1.5, 28, (0, -.05, 0), .84)
+bm = bmesh.new(); bm.from_mesh(ct.data); top_ = [f for f in bm.faces if f.normal.z > .9]; bmesh.ops.delete(bm, geom=top_, context='FACES'); bm.to_mesh(ct.data); bm.free()
+finish(ct, M_RED2, .02); ct.modifiers.new('s', 'SOLIDIFY').thickness = .1; apply_all(ct)
+bore = cyl(.76, .05, 24, (0, .55, 0)); finish(bore, M_BORE)
+ch = []
+for y, r in ((-.6, .97), (.1, .91)):
+    bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=.07, major_segments=32, minor_segments=6, location=G(0, y, 0)); ch.append(finish(bpy.context.object, M_BRASS))
+bpy.ops.mesh.primitive_torus_add(major_radius=.9, minor_radius=.09, major_segments=32, minor_segments=8, location=G(0, .76, 0)); crim = bpy.context.object; finish(crim, M_BRASS)
+cst = [finish(sphere(.045, (math.cos(k * math.pi / 6) * .95, y, math.sin(k * math.pi / 6) * .95), 1), M_BRASS) for k in range(12) for y in (-.6, .1)]
+pieces.append(join([ct, bore, crim] + ch + cst, 'O_CannonTube'))
+# ---- gate: bar (axis y, centred, h 3.4, r .09) with a spear tip; top beam 1 m along x, centred (game scales x)
+gb_ = cyl(.08, 3.1, 8, (0, -.15, 0)); finish(gb_, M_DARK, .01)
+gtip = cyl(.14, .32, 6, (0, 1.56, 0), 0.); finish(gtip, M_STEEL, 0, 1, False)
+gcol = [finish(cyl(.12, .08, 8, (0, y, 0)), M_BRASS) for y in (1.36, -1.3)]
+pieces.append(join([gb_, gtip] + gcol, 'O_GateBar'))
+gbm = box(1, .36, .4, (0, 0, 0)); finish(gbm, M_WOOD2, .03)
+gbs = [finish(box(.07, .4, .44, (x, 0, 0)), M_STRAP, .01) for x in (-.45, -.25, -.05, .15, .35)]
+gbr = [finish(sphere(.035, (x, .05, .22), 1), M_BRASS) for x in (-.4, -.2, 0, .2, .4)]
+pieces.append(join([gbm] + gbs + gbr, 'O_GateBeam'))
+
 for i, o in enumerate(pieces): o.location = (0, 0, 0)
 bpy.ops.object.select_all(action='DESELECT')
 for o in pieces: o.select_set(True)
@@ -427,11 +495,12 @@ os.makedirs(os.path.dirname(OUT), exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_yup=True, export_animations=False)
 print('EXPORTED', OUT, os.path.getsize(OUT), [o.name for o in pieces])
 if PREVIEW:
-    sel = [o for o in pieces if o.name not in ('O_Ram',)] if 'new' not in argv else pieces[18:]
+    sel = [o for o in pieces if o.name not in ('O_Ram',)] if 'new' not in argv else [o for o in pieces if o.name.startswith(('O_Sweep','O_Cannon','O_Gate'))]
     for o in pieces: o.hide_render = o not in sel
     for i, o in enumerate(sel): o.location = ((i % 7) * 3.2 - 9.6, 0, -(i // 7) * 3 + 5)
     cam = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', cam); scene.collection.objects.link(co); scene.camera = co
     co.location = (0, -16, 5); co.rotation_euler = (math.radians(80), 0, 0); cam.lens = 30
+    if 'new' in argv: co.location = (0, -9, 7); co.rotation_euler = (math.radians(55), 0, 0); [setattr(o, 'location', ((i % 4) * 3.2 - 4.8, 0, -(i // 4) * 2.6 + 1.3)) for i, o in enumerate(sel)]
     sun = bpy.data.lights.new('s', 'SUN'); sun.energy = 4; so = bpy.data.objects.new('s', sun); scene.collection.objects.link(so); so.rotation_euler = (math.radians(50), 0, math.radians(30))
     scene.world = bpy.data.worlds.new('w'); scene.world.use_nodes = True; scene.world.node_tree.nodes['Background'].inputs[0].default_value = (.5, .6, .7, 1)
     scene.render.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items] else 'BLENDER_EEVEE_NEXT'

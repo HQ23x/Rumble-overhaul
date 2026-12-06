@@ -1,6 +1,6 @@
 // Inline src/lvx_*.js + src/levels/*.js into index.html and index_blender.html (one <script> between the LVX markers).
 const fs=require('fs'), path=require('path'); const R=path.join(__dirname,'..');
-const parts=['lvx_core.js','lvx_mech.js','lvx_mech2.js','lvx_dress.js','lvx_obstacles.js','lvx_run.js','lvx_ui.js'].map(f=>path.join(R,'src',f)).filter(f=>fs.existsSync(f));
+const parts=['lvx_core.js','lvx_mech.js','lvx_mech2.js','lvx_mech3.js','lvx_dress.js','lvx_obstacles.js','lvx_run.js','lvx_ui.js'].map(f=>path.join(R,'src',f)).filter(f=>fs.existsSync(f));
 const lv=fs.readdirSync(path.join(R,'src','levels')).filter(f=>f.endsWith('.js')).sort().map(f=>path.join(R,'src','levels',f));
 const code=[...parts,...lv].map(f=>'/* ---- '+path.basename(f)+' ---- */\n'+fs.readFileSync(f,'utf8')).join('\n');
 for(const h of ['index.html','index_blender.html']){ const f=path.join(R,h); let s=fs.readFileSync(f,'utf8'); const nl=s.includes('\r\n')?'\r\n':'\n';

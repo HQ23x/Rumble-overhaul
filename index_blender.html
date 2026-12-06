@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-09l';
+window.ASSET_VER='2026-12-09p';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -6563,8 +6563,8 @@ function breakCrate(crate, bySpin){
   Game.floatText('+'+(25*Game.comboMult),p.x,p.y+1.2,p.z,t==='metal'?'#cfd6dd':'#ffce4b');
   // rewards / effects
   if(t==='checkpoint'){ Game.setCheckpoint(p); Audio2.checkpoint(); Game.toast('Checkpoint!'); Game.badge('Checkpoint Saved'); return; }
-  if(t==='mystery'){ const r=Math.random(); if(r<0.25){ Game.addLife(); Game.toast('+1 Life!'); }
-      else { const n=3+(Math.random()*4|0); for(let i=0;i<n;i++) spawnLumen(p.x+rand(-1,1),p.y+rand(0.5,2),p.z+rand(-1,1)); }
+  if(t==='mystery'){ if(Math.random()<0.25){ Game.addLife(); Game.toast('+1 Life!'); }
+      { const n=5; for(let i=0;i<n;i++) spawnLumen(p.x+rand(-1,1),p.y+rand(0.5,2),p.z+rand(-1,1)); }   /* always 5 apples, so the level total is exact */
       return; }
   // spawn a collectible from normal crates
   if(t==='basic'||t==='metal') spawnLumen(p.x,p.y+0.6,p.z);
@@ -10037,7 +10037,7 @@ const Game={
     if(menuDiorama) menuDiorama.group.visible=false;
     buildLevel(this.levelIdx);
     this.hp=MAXHP; this.lumens=0; this.relics=0; this.crates=0; this.time=0; this.hintShown=0;
-    this.shake=0; this.totalLumens=World.collectibles.filter(c=>c.kind!=='relic').length; this.totalRelics=World.collectibles.filter(c=>c.kind==='relic').length; this.damageTaken=0; this.maxCombo=1; this.resetCombo();
+    this.shake=0; this.totalLumens=World.collectibles.filter(c=>c.kind!=='relic').length+World.crates.reduce((n,c)=>n+(c.type==='basic'||c.type==='metal'?1:c.type==='mystery'?5:0),0);   /* crate drops count too: X / total is exact */ this.totalRelics=World.collectibles.filter(c=>c.kind==='relic').length; this.damageTaken=0; this.maxCombo=1; this.resetCombo();
     this.hitPause=0; this.cameraMode='normal'; $('floaters').innerHTML='';
     { const bb=$('bossbar'); if(bb) bb.style.display='none'; currentBossBarWidth=100; bossBarFlash=0; }
     const sp=new THREE.Vector3(0,spawnSafeY(0,Z(2),0.5),Z(2)); this.startPos.copy(sp); this.checkpoint.copy(sp);
@@ -10122,7 +10122,7 @@ const Game={
       `<div class="big">${isFinal?'VICTORY! ':''}${'★'.repeat(stars)}${'☆'.repeat(3-stars)}</div>`+
       line('Level',LEVELS[this.levelIdx].name)+ goalHTML+ (GL&&this.nextGoal?line('Next goal',this.nextGoal.label):'')+
       line('Lumens',`${this.lumens} / ${this.totalLumens}`)+ (eligCrates?line('Crates Smashed',`${smashed} / ${eligCrates}`):'')+
-      ((this.totalRelics||0)>0?line('Golden Apple',this.relics>0?'Found':'Missing'):'')+ line('Max Combo','x'+this.maxCombo)+ line('Damage Taken',this.damageTaken)+ line('Time',fmtTime(this.time))+
+      ((this.totalRelics||0)>0?line('Golden Apple',this.relics>0?'Found':'Missing'):'')+ (()=>{ const e=window.RR_enemyTally&&RR_enemyTally(); return e&&e.t?line('Enemies Defeated',e.d+' / '+e.t):''; })()+line('Deaths',this.deaths||0)+line('Max Combo','x'+this.maxCombo)+ line('Damage Taken',this.damageTaken)+ line('Time',fmtTime(this.time))+
       line('Time Bonus',timeBonus)+ ((newBestScore||newBestTime||newBestStars)?line('Record','New Best!'):'')+
       (isFinal?line('Campaign Stars',`${ctot.stars} / ${ctot.maxStars}`)+(ctot.maxRelics?line('Golden Apples',`${ctot.relics} / ${ctot.maxRelics}`):'')+line('Campaign',ctot.pct+'%'):'')+
       `<div class="scoreLine" style="font-size:20px;color:var(--gold);margin-top:6px;"><span>SCORE</span><b>${final}</b></div>`;
@@ -10671,7 +10671,7 @@ function updateCamera(dt){ const P=Player;
    runs can earn different stars (a careful run for apples, a fast one for the clock). */
 const GOALS={'1-1':{par:80}};
 function levelGoals(idx){ const L=LEVELS[idx], G=L&&GOALS[(L.name||"").slice(0,3)]; if(!G) return null;
-  const relicN=()=>World.collectibles.filter(c=>c.kind==='relic').length, apT=g=>g.totalLumens-relicN();
+  const relicN=()=>World.collectibles.filter(c=>c.kind==='relic').length, apT=g=>g.totalLumens;   /* totalLumens already leaves the golden apple out */
   return [
     {label:'Collect every apple', check:g=>g.lumens>=apT(g), status:g=>g.lumens+' / '+apT(g)},
     {label:'Find the golden apple', check:g=>g.relics>0, status:g=>g.relics>0?'Found':'Hidden'},
@@ -17635,9 +17635,9 @@ function Builder(L){
     (LV.HZ.walkers||[]).forEach(g=>{ if(Math.abs(g.top-c.top)>.4) return; const al=g.ax==='x'?c.x:c.z, ot=g.ax==='x'?c.z:c.x; if(Math.abs(g.other-ot)>2.5||al<g.a-2||al>g.b+2) return;
       const lo=(al-2.2)-g.a, hi=g.b-(al+2.2); if(lo>=hi&&lo>=1){ g.b=al-2.2; } else if(hi>=1){ g.a=al+2.2; } else return; g.pos=(g.a+g.b)/2; });
     return B; };
-  B.goal=(a)=>{ const p=B.pt(a==null?-B.last.len/2:a,B.c.lat); LV.goal={x:p.x,z:p.z,top:B.last.top,r:B.last.r}; B.wp(a==null?-B.last.len/2:a,B.c.lat,B.last.top); return B; };
+  B.goal=(a)=>{ const p=B.pt(a==null?-B.last.len/2:a,B.c.lat); LV.goal={x:p.x,z:p.z,top:B.last.top,r:B.last.r}; { /* nothing to collect past the finish: drop pickups on this platform beyond the gate */ const D=DIRS[B.c.dir], r=B.last.r, g=p[D.ax]; for(let i=World.collectibles.length-1;i>=0;i--){ const q=World.collectibles[i], m=q.mesh; if(!m||q.kind==='relic') continue; const P=m.position; if(P.x<r.x0-.5||P.x>r.x1+.5||P.z<r.z0-.5||P.z>r.z1+.5||(P[D.ax]-g)*D.s<.6) continue; if(m.parent) m.parent.remove(m); World.collectibles.splice(i,1); } } B.wp(a==null?-B.last.len/2:a,B.c.lat,B.last.top); return B; };
   // ---- side branch: build an optional bit (secret alcove, upper route) with a copy of the cursor; it is not on the bot route
-  B.branch=(fn)=>{ const save=JSON.parse(JSON.stringify(B.c)), rl=LV.route.length, seg=B.seg, last=B.last, ib=B.inBr; B.inBr=true; try{ fn(B); } finally { B.inBr=ib; } LV.route.length=rl; Object.assign(B.c,save); B.seg=seg; B.last=last; return B; };
+  B.branch=(fn)=>{ const save=JSON.parse(JSON.stringify(B.c)), nw=B.c._nextWait, rt=LV.route.slice(), seg=B.seg, last=B.last, lastEnd=last&&last.endWp, ib=B.inBr; B.inBr=true; try{ fn(B); } finally { B.inBr=ib; } /* restore the route by content: a launcher (spring) in a branch pops the main platform's exit waypoint */ LV.route.length=0; rt.forEach(w=>LV.route.push(w)); Object.assign(B.c,save); B.c._nextWait=nw; B.seg=seg; B.last=last; if(last) last.endWp=lastEnd; return B; };
   return B; }
 LV.Builder=Builder;
 LV.DIRS=DIRS; LV.TH=TH; LV.solidOut=solidOut; LV.solidIn=solidIn;
@@ -17730,9 +17730,13 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
   B.push=(a,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, w=B.c.w, ax=LV.DIRS[B.c.dir].ax; const p=B.pt(a,B.c.lat);
     const vis=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.4,4.4,14,1,true),new THREE.MeshBasicMaterial({color:o.color||0xe8f4ff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
     vis.material.userData.rr44=true; vis.position.set(p.x,top+2.2,p.z); reg(vis);
-    const dirv=ax==='x'?{x:0,z:1}:{x:(o.toward||1),z:0};
+    /* side lanes are lane-locked (depth velocity is zeroed), so a push toward the camera did nothing there: head:true blows back along
+       the path instead (a head wind), on any lane. gap:true = the gust sits over the gap ahead (a>0): no walk-through waypoints, the
+       next platform's landing waits for the lull instead. */
+    const sd=LV.DIRS[B.c.dir].s, dirv=o.head?(ax==='x'?{x:-sd,z:0}:{x:0,z:1}):ax==='x'?{x:0,z:1}:{x:(o.toward||1),z:0};
     const h={x:p.x,z:p.z,top,ph,vis,ax,dirv,force:o.force||9.5}; HZ.push.push(h); B.piece({t:'push',x:p.x,z:p.z,top,kind:o.kind||'steam'});
-    const P=3.2; B.hzw({x:B.pt(a-1.9,B.c.lat).x,z:B.pt(a-1.9,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.3&&P-u>1.0; }});
+    const P=3.2; if(o.gap){ const pw=B.c._nextWait; B.c._nextWait=()=>{ const u=per(LV.t,ph,P); return u>=1.35&&u<2.1&&(!pw||pw()); }; return B; }
+    B.hzw({x:B.pt(a-1.9,B.c.lat).x,z:B.pt(a-1.9,B.c.lat).z,y:top,r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>=1.3&&P-u>1.0; }});
     B.hzw({x:B.pt(a+1.8,B.c.lat).x,z:B.pt(a+1.8,B.c.lat).z,y:top,r:.6}); return B; };
   // ---- crusher: a stone block that slams down onto the path (3.4 s cycle: down at .0–.5, rises slowly)
   B.crusher=(a,o)=>{ o=o||{}; const top=B.last.top, ph=o.phase||0, w=B.c.w; const r=B.rect(a-1.1,a+1.1,B.c.lat-w/2+.1,B.c.lat+w/2-.1);
@@ -17746,7 +17750,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const bl=new THREE.Mesh(new THREE.CylinderGeometry(.55,.55,1.6,14),LV.mat(o.color||0x7a5a3a,{vertexColors:false})); bl.rotation.z=Math.PI/2; bl.position.y=-5.3; if(ax==='x'){ bl.rotation.z=0; bl.rotation.x=Math.PI/2; } piv.add(bl); reg(piv);
     const h={p,top,ph,piv,ax,w:B.c.w}; HZ.blades.push(h); B.piece({t:'blade',x:p.x,z:p.z,top});
     const sg=Math.sign(B.pt(a+1,B.c.lat)[ax]-p[ax])||1; // travel direction along the swing axis: go just after the blade passes, following it
-    B.hzw({x:B.pt(a-4.8,B.c.lat).x,z:B.pt(a-4.8,B.c.lat).z,y:top,r:.5,c:()=>{ const f=(LV.t+ph)*2*Math.PI/3.2, sn=Math.sin(f), cs=Math.cos(f); return sg*sn>.05&&sg*sn<.45&&cs>0; }});
+    /* stay: only leave the wait spot inside the window (without it the bot crept up between windows and left at a random phase -> blade hits) */ B.hzw({x:B.pt(a-4.8,B.c.lat).x,z:B.pt(a-4.8,B.c.lat).z,y:top,r:.5,stay:1,c:()=>{ const f=(LV.t+ph)*2*Math.PI/3.2, sn=Math.sin(f), cs=Math.cos(f); return sg*sn>.05&&sg*sn<.45&&sg*cs>0; /* sg*cs: moving away along the travel direction (plain cs>0 was wrong for W and N blades: it sent the bot in as the blade swung back) */ }});
     B.hzw({x:B.pt(a+4.8,B.c.lat).x,z:B.pt(a+4.8,B.c.lat).z,y:top,r:.6}); return B; };
   // ---- enemies ----
   const model=(name)=>{ try{ return window.RR51?RR51.make(name):null; }catch(_){ return null; } };
@@ -18063,6 +18067,130 @@ LV.setMood=function(m){ const S=LV.moodSaved; if(S){ S.lights.forEach(([l,i,c])=
   const _c=LV.hzClear; LV.hzClear=function(){ _c(); LV.belts=[]; };
 })();
 
+/* ---- lvx_mech3.js ---- */
+// ---------------- LVX mechanics 3: signature mechanics added in the uniqueness pass ----------------
+// sweeper (a low bar spinning round a post: jump it as it comes), cannon (a barrel that fires you along an arc to the
+// next platform), tide (the water rises and swallows low walkways; high ground stays dry), gate (a barrier that opens
+// once the enemies guarding it are beaten).
+(function(){
+const LV=window.LVX, TH=LV.TH, collider=LV.collider, reg=LV.reg, child=LV.child, fbBox=LV.fbBox, per=LV.per, HZ=LV.HZ;
+Object.assign(HZ,{sweepers:[],cannons:[],tides:[],gates:[]});
+LV.tide={P:9,flood:3.6,lo:0,hi:0,on:false,planes:[]};
+const glowMat=(c,o)=>{ const m=new THREE.MeshBasicMaterial(Object.assign({color:c},o||{})); m.userData.rr44=true; return m; };
+const T=()=>LV.THEMES[LV.L.theme]||LV.THEMES.jungle;
+
+const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
+  const mk=(len,o)=>{ o=o||{}; const gap=o.gap||0, dy=o.dy||0, w=o.w||B.c.w, off=o.off||0, top=B.c.y+dy, r=B.rect(gap,gap+len,off-w/2,off+w/2); return {gap,dy,w,off,top,r,len}; };
+
+  // ---- sweeper: a bar of radius R spinning round a post at `a` on the current platform, .45 m off the floor.
+  //      Jump it as it reaches you. Needs about R+5 m of floor before the post (bot waits R+2.4 back). o: {r, spd (rad/s), phase, look:'log'|'blade'|'beam'}
+  B.sweeper=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top, R=o.r||Math.min(2.6,B.c.w/2+.6), spd=o.spd||1.5, ph=o.phase||0, look=o.look||'log';
+    const g=new THREE.Group(); g.position.set(p.x,top,p.z);
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.26,.34,1.1,12),LV.mat(0x5a4a3a,{vertexColors:false})); post.position.y=.55; g.add(post);
+    const arm=new THREE.Group(); arm.position.y=.46; g.add(arm);
+    const barMat=look==='blade'?LV.mat(0xb8c0c8,{vertexColors:false,metalness:.1,roughness:.35}):look==='beam'?LV.mat(0x8a6a3a,{vertexColors:false}):LV.mat(0x7a5232,{vertexColors:false});
+    const bar=new THREE.Mesh(new THREE.BoxGeometry(2*R,.34,.34),barMat); arm.add(bar);
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.2,12),glowMat(0xff6a3a)); cap.position.y=.62; g.add(cap);
+    reg(g); const h={x:p.x,z:p.z,top,R,spd,ph,g,arm,bar,look,ang:ph};
+    HZ.sweepers.push(h); B.piece({t:'sweeper',x:p.x,z:p.z,top,R,look});
+    const ax=LV.DIRS[B.c.dir].ax, pathAng=ax==='x'?0:Math.PI/2;
+    // bot: wait outside the circle until the bar has just swept past the path line, then run and jump the middle
+    B.hzw(B.wpAt(a-R-2.4,B.c.lat,top,{r:.5,stay:1,c:()=>{ const d=(((h.ang-pathAng)%Math.PI)+Math.PI)%Math.PI; return d>.12&&d<.5; }}));   /* go just after the bar has swept past the path */
+    B.hzw(B.wpAt(a+R+1.2,B.c.lat,top,{r:.9,jat:{x:p.x,z:p.z,d:1.9}})); return B; };
+
+  // ---- cannon: a barrel at `a`; stand in it and it fires you `dist` m along the path, landing `dy` m higher.
+  //      Put the next platform so it starts about dist-1.5 m after the barrel.
+  B.cannon=(a,o)=>{ o=o||{}; const p=B.pt(a,B.c.lat), top=B.last.top, dist=o.dist||12, dy=o.dy||0, D=LV.DIRS[B.c.dir];
+    const tp=B.pt(a+dist,B.c.lat);
+    const g=new THREE.Group(); g.position.set(p.x,top,p.z);
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.15,.4,18),LV.mat(0x4a4a52,{vertexColors:false})); base.position.y=.2; g.add(base);
+    const tube=new THREE.Mesh(new THREE.CylinderGeometry(.82,.95,1.6,18,1,true),LV.mat(o.color||0x9a3a2a,{vertexColors:false,side:THREE.DoubleSide})); tube.position.y=1.1; g.add(tube);
+    const rim=new THREE.Mesh(new THREE.TorusGeometry(.86,.12,8,22),LV.mat(0xd8b040,{vertexColors:false})); rim.rotation.x=Math.PI/2; rim.position.y=.8; tube.add(rim);   /* the rim rides on the tilted tube's mouth */
+    const glow=new THREE.Mesh(new THREE.CircleGeometry(.75,20),glowMat(0xffb040,{transparent:true,opacity:.6})); glow.rotation.x=-Math.PI/2; glow.position.y=.42; g.add(glow);
+    // tilt the tube toward the target
+    const tilt=.38; if(D.ax==='x') tube.rotation.z=-D.s*tilt; else tube.rotation.x=D.s*tilt;
+    reg(g);
+    const H=Math.max(dy,0)+3.8, gr=TUNE.gravity||30, vy=Math.sqrt(2*gr*H), Tf=vy/gr+Math.sqrt(2*(H-dy)/gr);
+    const h={x:p.x,z:p.z,top,tx:tp.x,tz:tp.z,ty:top+dy,vy,Tf,g,tube,glow,t:0,cool:0,fired:-99};
+    HZ.cannons.push(h); B.piece({t:'cannon',x:p.x,z:p.z,top,dist,dy});
+    /* bot: stay in the barrel until it has fired AND you have landed (the old hold was true at once, so the bot walked out before the shot) */
+    B.launchw(B.wpAt(a,B.c.lat,top,{r:.6,spring:1,hold:()=>!LV.cannonFly&&Player.grounded&&LV.t-h.fired>.3&&LV.t-h.fired<6})); return B; };
+
+  // ---- tide platform: a walkway that the rising water swallows during the flood (global level tide, see B.tideSet).
+  B.tideSet=(o)=>{ Object.assign(LV.tide,o||{}); return B; };
+  B.tide=(len,o)=>{ o=o||{}; const m=mk(len,o);
+    const col=collider(m.r.x0,m.r.x1,m.top-TH,m.top,m.r.z0,m.r.z1);
+    const g=new THREE.Group(); const fb=fbBox(m.r.x0,m.r.x1,m.top-.5,m.top,m.r.z0,m.r.z1,o.color||0x6a7a4a,o.color||0x7a8a5a); g.add(fb); g.userData.fb=fb; child(col.mesh,g);
+    const h={...col,g,r:m.r,top:m.top,home:col.mesh.position.clone(),under:false}; HZ.tides.push(h);
+    B.piece({t:'tide',x0:m.r.x0,x1:m.r.x1,z0:m.r.z0,z1:m.r.z1,top:m.top});
+    // the water plane for this stretch (one per tide platform, merged visually)
+    const wp=new THREE.Mesh(new THREE.PlaneGeometry(m.r.x1-m.r.x0+6,m.r.z1-m.r.z0+6),new THREE.MeshStandardMaterial({color:o.water||0x3a7a6a,transparent:true,opacity:.72,roughness:.15,metalness:0}));
+    wp.rotation.x=-Math.PI/2; wp.position.set((m.r.x0+m.r.x1)/2,m.top-1.2,(m.r.z0+m.r.z1)/2); wp.userData.rr44Skinned=true; reg(wp);
+    LV.tide.planes.push({mesh:wp,lo:m.top-1.2,hi:m.top+.35});
+    // land only while the water is out with time to spare
+    const jo=B.jumpOpts(m.gap,m.dy); let c=()=>LV.tideLeft()>(o.need||2.2); if(B.c._nextWait){ const a=B.c._nextWait, b=c; c=()=>a()&&b(); } B.c._nextWait=null;
+    B.wp(Math.min(m.gap+1.3,m.gap+m.len/2),m.off,m.top,Object.assign(jo,{c}));
+    B.walk(m.r,m.top); B.zone(m.r,m.top);
+    const endWp=m.len>3.4?B.wp(m.gap+m.len-1.2,m.off,m.top):null; B.adv(m.gap+m.len); B.c.y=m.top; B.c.lat=m.off; B.last={col,r:m.r,top:m.top,len:m.len,kind:'tide',endWp}; return B; };
+
+  // ---- gate: a barrier across the path at `a`; it drops once the last `foes` enemies placed before it are beaten.
+  /* gate foes = the last n enemies in PLACEMENT order (concatenating the HZ lists by type picked e.g. a bat placed earlier over a walker) */
+  B._foes=[]; ['walker','guard','bat','diver','shooter'].forEach(k=>{ const f=B[k]; if(!f) return; B[k]=function(){ const r=f.apply(B,arguments), H=HZ[k+'s']; if(H&&H.length) B._foes.push(H[H.length-1]); return r; }; });
+  /* the barrier spans the whole current platform (B.c.w is only the start width: wide arena pads were left open at the sides),
+     and stands 5.8 m tall so a double jump (apex ~5.2 m) can't clear it */
+  B.gate=(a,o)=>{ o=o||{}; const top=B.last.top, D=LV.DIRS[B.c.dir], R0=B.last.r, GH=5.8;
+    const w=(R0?(D.ax==='x'?R0.z1-R0.z0:R0.x1-R0.x0):(B.c.w||5))+.6, mid=R0?(D.ax==='x'?(R0.z0+R0.z1)/2:(R0.x0+R0.x1)/2):null;
+    const p=B.pt(a,B.c.lat); if(mid!=null){ if(D.ax==='x') p.z=mid; else p.x=mid; }
+    const n=o.foes||2;
+    const foes=B._foes.slice(-n);
+    const r=D.ax==='x'?{x0:p.x-.35,x1:p.x+.35,z0:p.z-w/2,z1:p.z+w/2}:{x0:p.x-w/2,x1:p.x+w/2,z0:p.z-.35,z1:p.z+.35};
+    const col=collider(r.x0,r.x1,top,top+GH,r.z0,r.z1,'wall');
+    const g=new THREE.Group(); const bars=[]; const span=D.ax==='x'?r.z1-r.z0:r.x1-r.x0, nb=Math.max(4,Math.round(span/.7));
+    for(let i=0;i<nb;i++){ const t=(i+.5)/nb; const b=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,GH,8),LV.mat(0x4a3a2a,{vertexColors:false})); b.position.set(D.ax==='x'?p.x:r.x0+span*t,top+GH/2,D.ax==='x'?r.z0+span*t:p.z); g.add(b); bars.push(b); }
+    const beam=new THREE.Mesh(new THREE.BoxGeometry(D.ax==='x'?.4:span+.4,.36,D.ax==='x'?span+.4:.4),LV.mat(0x6a4a2a,{vertexColors:false})); beam.position.set(p.x,top+GH-.1,p.z); g.add(beam);
+    const lamp=new THREE.Mesh(new THREE.SphereGeometry(.22,10,8),glowMat(0xff4a3a)); lamp.position.set(p.x,top+GH+.35,p.z); g.add(lamp);
+    child(col.mesh,g);
+    const h={...col,g,foes,open:false,t:0,lamp,top,home:col.mesh.position.clone(),x:p.x,z:p.z}; HZ.gates.push(h); B.piece({t:'gate',x:p.x,z:p.z,top,foes:n});
+    B.hzw(B.wpAt(a-1.6,B.c.lat,top,{r:.6,stay:1,hunt:()=>{ if(h.open) return null; return foes.find(f=>!f.dead&&!f._k)||null; },c:()=>h.open}));
+    return B; };
+  return B; };
+
+LV.tideLeft=()=>{ const T=LV.tide, u=per(LV.t,0,T.P); const dryEnd=T.P-T.flood; return u<dryEnd-.9?dryEnd-.9-u:0; };   /* seconds of dry walkway left */
+LV.tideLevel=()=>{ const T=LV.tide, u=per(LV.t,0,T.P), dryEnd=T.P-T.flood; if(u<dryEnd-.9) return 0; if(u<dryEnd) return (u-(dryEnd-.9))/.9; if(u<T.P-.9) return 1; return (T.P-u)/.9; };
+
+// ---------------- tick ----------------
+const _tick=LV.hzTick; LV.hzTick=function(dt){ _tick(dt); const t=LV.t, P=Player, p=P.pos;
+  for(const s of HZ.sweepers){ s.ang=s.ph+t*s.spd; s.arm.rotation.y=-s.ang;
+    if(P.dead) continue; const dx=p.x-s.x, dz=p.z-s.z, d=Math.hypot(dx,dz); if(d>s.R+.4||p.y>s.top+.66||p.y+1.5<s.top) continue;   /* bar top is .63 m up: clear it and you are safe */
+    // distance from the player to the bar line (the bar passes through the post)
+    const cx=Math.cos(s.ang), cz=Math.sin(s.ang), perp=Math.abs(dx*cz-dz*cx);
+    if(perp<.55){ if(P.spinning&&s.look!=='blade'){ P.vel.y=Math.max(P.vel.y,6); } else P.hurt({x:-cz*Math.sign(dx*cz-dz*cx)||1,z:cx*Math.sign(dx*cz-dz*cx)}); } }
+  for(const c of HZ.cannons){ c.cool=Math.max(0,c.cool-dt); c.glow.material.opacity=.45+.25*Math.sin(t*6);
+    const inside=!P.dead&&P.grounded&&!LV.cannonFly&&Math.hypot(p.x-c.x,p.z-c.z)<.95&&Math.abs(p.y-c.top)<.5;
+    if(inside&&c.cool<=0){ c.t+=dt; c.tube.scale.set(1+c.t*.25,1-c.t*.3,1+c.t*.25);
+      /* the barrel grabs you: pull to its centre and kill the run speed, so running into it never carries you out before the shot */
+      const k=Math.min(1,dt*12); p.x+=(c.x-p.x)*k; p.z+=(c.z-p.z)*k; P.vel.x*=1-k; P.vel.z*=1-k;
+      if(c.t>.32){ c.t=0; c.cool=1.2; c.tube.scale.set(1,1,1); c.fired=LV.t;
+        p.x=c.x; p.z=c.z; p.y=c.top+.3; const vx=(c.tx-c.x)/c.Tf, vz=(c.tz-c.z)/c.Tf; P.vel.set(vx,c.vy,vz); P.grounded=false; P.standingOn=null; Player.jumping=false;
+        LV.cannonFly={vx,vz,x0:c.x,z0:c.z,t:0,max:c.Tf+.4,c}; try{ Audio2.noise?Audio2.noise(.25,.35,180):0; Particles.spawn(c.x,c.top+2,c.z,0xffc060,22,{spd:7}); LV.shakeAt(c.x,c.z,.25); }catch(_){} } }
+    else if(!inside){ c.t=0; c.tube.scale.set(1,1,1); } }
+  if(HZ.tides.length){ const k=LV.tideLevel(), under=k>.55;
+    for(const pl of LV.tide.planes){ pl.mesh.position.y=pl.lo+(pl.hi-pl.lo)*k; }
+    for(const h of HZ.tides){ if(under!==h.under){ h.under=under; if(under) LV.solidOut(h.solid); else LV.solidIn(h.solid); }
+      h.mesh.position.y=h.home.y-(k*.25); h.solid.c.y=h.mesh.position.y;
+      if(under&&!P.dead&&p.x>h.r.x0-.2&&p.x<h.r.x1+.2&&p.z>h.r.z0-.2&&p.z<h.r.z1+.2&&p.y<h.top+.4&&p.y>h.top-1.6){ P.vel.y=Math.min(P.vel.y,-2); } } }
+  for(const g of HZ.gates){ if(!g.open&&g.foes.every(f=>f.dead||f._k)){ g.open=true; g.t=0; LV.solidOut(g.solid); try{ Audio2.chime?Audio2.chime():Audio2.bounce(); Game.toast&&Game.toast('Gate open!'); }catch(_){} }
+    g.lamp.material.color.setHex(g.open?0x6aff8a:0xff4a3a);
+    if(g.open&&g.t<1){ g.t=Math.min(1,g.t+dt*1.4); g.mesh.position.y=g.home.y-6.2*g.t*g.t; } }
+};
+// cannon flight: keep the arc exact (no air steering) until you land. The ground position is set from the flight time: the
+// engine's air drag ran before its own integration, so only re-setting vel each frame landed ~1.5 m short of the target.
+{ const _up=updatePlayer; updatePlayer=function(dt){ const f=LV.on&&LV.cannonFly; if(f){ Player.vel.x=f.vx; Player.vel.z=f.vz; Player.pos.x=f.x0+f.vx*f.t; Player.pos.z=f.z0+f.vz*f.t; /* engine collision runs at the true arc point (it used to lag ~1 m and could miss the landing edge) */ } const r=_up.apply(this,arguments);
+  if(f){ f.t+=dt; if(Player.grounded||Player.dead||f.t>f.max){ LV.cannonFly=null; if(Player.grounded){ Player.vel.x=0; Player.vel.z=0; } /* stick the landing: no 12 m/s slide into the next barrel */ } else { Player.vel.x=f.vx; Player.vel.z=f.vz; Player.pos.x=f.x0+f.vx*f.t; Player.pos.z=f.z0+f.vz*f.t; Player.group&&Player.group.position.copy(Player.pos); } } return r; }; }
+const _reset=LV.hzReset; LV.hzReset=function(){ _reset(); LV.cannonFly=null; HZ.cannons.forEach(c=>{ c.fired=-99; c.t=0; c.cool=0; }); };
+const _clr=LV.hzClear; LV.hzClear=function(){ _clr(); Object.assign(HZ,{sweepers:[],cannons:[],tides:[],gates:[]}); LV.tide={P:9,flood:3.6,lo:0,hi:0,on:false,planes:[]}; LV.cannonFly=null; };
+})();
+
 /* ---- lvx_dress.js ---- */
 // ---------------- LVX dressing: kit props per world, placed off the play lanes and out of the camera strip ----------------
 (function(){
@@ -18317,6 +18445,15 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
       const put=(n,x,y,z,ry,sz)=>{ const c=get(n); if(!c) return; c.position.set(x,y,z); c.rotation.y=ry; if(sz) c.scale.z=sz; LV.reg(c); };
       if(b.axis==='z'){ put('O_BeltRail',r.x0+.11,b.top,cz,0,D); put('O_BeltRail',r.x1-.11,b.top,cz,0,D); for(const z of [r.z0+.2,r.z1-.2]) { const c=get('O_BeltRoller'); if(c){ c.position.set(cx,b.top-.22,z); c.scale.x=W-.3; LV.reg(c); SPIN.push([c,'x',b.spd/.3]); } } }
       else { put('O_BeltRail',cx,b.top,r.z0+.11,Math.PI/2,W); put('O_BeltRail',cx,b.top,r.z1-.11,Math.PI/2,W); for(const x of [r.x0+.2,r.x1-.2]){ const c=get('O_BeltRoller'); if(c){ c.position.set(x,b.top-.22,cz); c.rotation.y=Math.PI/2; c.scale.x=D-.3; LV.reg(c); SPIN.push([c,'x',b.spd/.3]); } } } });
+    // ---- mech3: sweepers, cannons, gates, tide water
+    (HZ.sweepers||[]).forEach(s=>{ const post=s.g.children[0]; if(post&&wrap(post,'O_SweepPost',c=>c.position.y=-.55)) hide(post); const cap=s.g.children[2]; if(cap&&cap.isMesh&&!cap.userData.lvUp){ cap.userData.lvUp=true; cap.position.y=1.12; cap.scale.set(.8,.6,.8); }
+      const n=s.look==='blade'?'O_SweepBlade':s.look==='beam'?'O_SweepBeam':'O_SweepLog'; if(wrap(s.bar,n,c=>c.scale.set(2*s.R,1,1))) hide(s.bar); });
+    (HZ.cannons||[]).forEach(c=>{ const base=c.g.children[0]; if(base&&wrap(base,'O_CannonBase',k=>k.position.y=-.2)) hide(base);
+      if(wrap(c.tube,'O_CannonTube')){ hide(c.tube); c.g.traverse(o=>{ if(o.isMesh&&o.geometry&&o.geometry.type==='TorusGeometry') o.visible=false; }); } });
+    (HZ.gates||[]).forEach(h=>{ h.g.children.forEach(o=>{ if(!o.isMesh||o===h.lamp||o.userData.lvObs) return; const t=o.geometry&&o.geometry.type;
+      if(t==='CylinderGeometry'){ const hh=(o.geometry.parameters.height||3.4)/3.4; if(wrap(o,'O_GateBar',c=>c.scale.set(1,hh,1))) hide(o); }
+      else if(t==='BoxGeometry'){ const p=o.geometry.parameters; const along=p.width>p.depth; if(wrap(o,'O_GateBeam',c=>{ c.scale.set(Math.max(p.width,p.depth),1,1); if(!along) c.rotation.y=Math.PI/2; })) hide(o); } }); });
+    if(LV.tide&&LV.tide.planes&&LV.tide.planes.length){ const wm=LV.OBS.waterMat(); LV.tide.planes.forEach(pl=>{ if(pl.mesh.userData.lvWater) return; pl.mesh.userData.lvWater=true; pl.mesh.material=wm; const gp=pl.mesh.geometry.parameters, uv=pl.mesh.geometry.attributes.uv; for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*gp.width/7,uv.getY(i)*gp.height/7); uv.needsUpdate=true; pl.mesh.renderOrder=2; }); }
     if(World.goal&&World.goal.orb&&regeo(World.goal.orb,'O_Gem')){ const m=World.goal.orb.material; m.emissiveIntensity=.32; m.flatShading=true; m.metalness=.55; m.roughness=.1; m.needsUpdate=true; }
     World.root.traverse(o=>{ if(o.name==='RR_BREAKABLE') o.children.forEach(c=>{ if(c.isMesh&&c.geometry&&c.geometry.type==='TorusGeometry') regeo(c,'O_Halo'); }); });
   };
@@ -18335,8 +18472,16 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
     const off=g.position.y-mn; g.userData.lvGround=true; if(Math.abs(off)>.04&&Math.abs(off)<6) md.position.y+=off+.02; } }
   LV.groundEnemies=groundEnemies;
   const SPIN=[]; LV.OBS.spin=SPIN;
+  /* bog/tide water: murky green with soft ripples, scrolled in hzTick; one material shared by every tide plane */
+  let WM=null; LV.OBS.waterMat=()=>{ if(WM) return WM; const S=256, cv=document.createElement('canvas'); cv.width=cv.height=S; const x=cv.getContext('2d');
+    x.fillStyle='#2f5e50'; x.fillRect(0,0,S,S); let sd=7; const rn=()=>((sd=(sd*16807)%2147483647)/2147483647);
+    for(let i=0;i<70;i++){ const cx=rn()*S, cy=rn()*S, r=6+rn()*26; for(const ox of [-S,0,S]) for(const oy of [-S,0,S]){ x.strokeStyle='rgba(170,230,200,'+(.05+rn()*.12)+')'; x.lineWidth=1+rn()*2; x.beginPath(); x.ellipse(cx+ox,cy+oy,r,r*.55,0,0,6.283); x.stroke(); } }
+    for(let i=0;i<140;i++){ x.fillStyle='rgba(220,255,230,'+(rn()*.18)+')'; x.fillRect(rn()*S,rn()*S,1+rn()*3,1); }
+    const t=new THREE.CanvasTexture(cv); t.wrapS=t.wrapT=THREE.RepeatWrapping; 
+    WM=new THREE.MeshStandardMaterial({map:t,color:0xbfe8d0,transparent:true,opacity:.84,roughness:.12,metalness:.05,emissive:0x0e2a22,depthWrite:false}); WM.userData.rr44=true; return WM; };
+  LV.OBS.waterTick=dt=>{ if(WM&&WM.map){ WM.map.offset.x+=dt*.012; WM.map.offset.y+=dt*.007; } };
   const _hc=LV.hzClear; LV.hzClear=function(){ _hc(); SPIN.length=0; };
-  const _ht=LV.hzTick; LV.hzTick=function(dt){ _ht(dt); try{ groundEnemies(); }catch(_){} for(const [o,ax,v] of SPIN) o.rotation[ax]+=v*dt; for(const s of HZ.shots) if(s.m.userData.spin){ s.m.rotation.y+=dt*7; s.m.rotation.x+=dt*4; } };
+  const _ht=LV.hzTick; LV.hzTick=function(dt){ _ht(dt); try{ groundEnemies(); }catch(_){} for(const [o,ax,v] of SPIN) o.rotation[ax]+=v*dt; LV.OBS.waterTick(dt); for(const s of HZ.shots) if(s.m.userData.spin){ s.m.rotation.y+=dt*7; s.m.rotation.x+=dt*4; } };
 })();
 
 /* ---- lvx_run.js ---- */
@@ -18452,6 +18597,8 @@ LV.laneLock=true;
   const standZone=p=>{ let b=null; for(const z of LV.zones){ if(p.x<z.x0-.35||p.x>z.x1+.35||p.z<z.z0-.6||p.z>z.z1+.6||Math.abs(z.y-p.y)>.7) continue; if(!b||Math.abs(z.y-p.y)<Math.abs(b.y-p.y)) b=z; } return b; };
   const aheadZone=(x,p)=>{ let b=null; for(const z of LV.zones){ if(!locked(z)||x<z.x0-.3||x>z.x1+.3||p.z<z.z0-1.6||p.z>z.z1+1.6||z.y>p.y+1.2||z.y<p.y-8) continue; if(!b||z.y>b.y) b=z; } return b; };
   let tz=null;
+  /* a new level or a respawn starts unlocked (a line kept from the last level pulled Rumble off the next start) */
+  { const _bl=Game.beginLevel; Game.beginLevel=function(){ tz=null; return _bl.apply(this,arguments); }; const _rs=Game.respawn; Game.respawn=function(){ tz=null; return _rs.apply(this,arguments); }; }
   const _ul=updatePlayer; updatePlayer=function(dt){ if(!LV.on||!LV.laneLock) return _ul.apply(this,arguments);
     const P=Player, p=P.pos;
     if(P.grounded){ const z=standZone(p); if(locked(z)){ const s=P.standingOn; tz=s&&s.c&&s.c.z>=z.z0-3&&s.c.z<=z.z1+3?s.c.z:(z.z0+z.z1)/2; } else tz=null; }
@@ -18462,6 +18609,10 @@ LV.laneLock=true;
     if(!P.dead&&tz!=null){ const k=Math.min(1,dt*(P.grounded?14:10)); p.z+=(tz-p.z)*k; P.vel.z=0; P.group.position.z=p.z; }
     return res; };
   const _rl=Game.respawn.bind(Game); Game.respawn=function(){ tz=null; return _rl.apply(this,arguments); }; }
+/* enemy tally for the results card: an enemy counts once it has been defeated (they come back when you respawn) */
+{ const foes=()=>{ const H=LV.HZ||{}; return [].concat(H.walkers||[],H.guards||[],H.shooters||[],H.bats||[],H.divers||[]); };
+  const _tk=LV.hzTick; LV.hzTick=function(dt){ _tk(dt); for(const h of foes()) if(h.dead) h._k=1; };
+  window.RR_enemyTally=()=>{ if(!LV.on) return null; const L=foes(); return {t:L.length, d:L.filter(h=>h._k).length}; }; }
 const _rs=Game.respawn.bind(Game); Game.respawn=function(){ const r=_rs.apply(this,arguments); if(!LV.on) return r;
   const c=LV.cpCur, st=LV.route[0]; const x=c?c.x:st?st.x:0, z=c?c.z:st?st.z:-2, y=c?c.top:(st?(typeof st.y==='function'?st.y():st.y):0);
   Player.pos.set(x,y+.05,z); Player.vel.set(0,0,0); LV.lastY=y; LV.dying=false; LV.hzReset(); cam.init=false; LV.zone=null;
@@ -18487,8 +18638,10 @@ LV.bot=(function(){ const held=new Set(); const kd=c=>{ if(held.has(c)) return; 
     if(S.dead){ S.dead=false; let k=0; for(let i=0;i<LV.route.length;i++){ if(LV.route[i].cp&&LV.route[i].cp<=S.cp) k=i+1; } S.i=k; }
     if(Game.hp<S.hp){ S.hits++; S.log.push('HIT@wp'+S.i); } S.hp=Game.hp;
     const P=Player.pos, w=LV.route[S.i]; if(!w){ rel(); return; }
+    if(w.hunt){ const f=w.hunt(); if(f&&f.g){ const fx=f.g.position.x, fz=f.g.position.z, hx=fx-P.x, hz=fz-P.z, hd=Math.hypot(hx,hz); const wk=new Set(); if(hd>.8){ const ux=hx/hd, uz=hz/hd; if(ux>.38) wk.add('KeyD'); if(ux<-.38) wk.add('KeyA'); if(uz<-.38) wk.add('KeyW'); if(uz>.38) wk.add('KeyS'); }
+      ['KeyA','KeyD','KeyW','KeyS'].forEach(c=>{ if(wk.has(c)) kd(c); else ku(c); }); if(hd<1.9&&!S.sp){ kd('KeyX'); S.sp=.2; } if(S.sp>0){ S.sp-=1/60; if(S.sp<=0){ ku('KeyX'); S.sp=0; } } if(S.jt>0){ S.jt-=1/60; if(S.jt<=0) ku('Space'); } S.lp={x:P.x,z:P.z}; return; } }
     const wx=val(w.x), wz=val(w.z), top=val(w.y), ex=wx-P.x, ez=wz-P.z, d=Math.hypot(ex,ez);
-    if((!w.launch&&Player.grounded&&Math.abs(P.y-top)<.6&&d<(w.r||(w.j?1.1:1.5)))||(w.spring&&d<1.2&&Player.vel.y>8)){ if(w.cp) S.cp=w.cp; if(w.hold){ S.hold=w.hold; S.holdT=T; } S.i++; S.stuck=0; return; }
+    if((!w.launch&&Player.grounded&&Math.abs(P.y-top)<.6&&d<(w.r||(w.j?1.1:1.5))&&!(w.stay&&w.c&&!w.c()))||(w.spring&&d<1.2&&Player.vel.y>8)){ if(w.cp) S.cp=w.cp; if(w.hold){ S.hold=w.hold; S.holdT=T; } S.i++; S.stuck=0; return; }
     if(S.hold){ if(S.hold()||(Player.grounded&&T-S.holdT>.8)){ S.hold=null; } else { ['KeyA','KeyD','KeyW','KeyS'].forEach(ku); return; } }
     if(w.c&&Player.grounded&&!w.c()){ ['KeyA','KeyD','KeyW','KeyS'].forEach(ku);
       const near=[...LV.HZ.walkers,...LV.HZ.guards].some(g=>{ if(g.dead) return false; const gx=g.ax==='x'?g.pos:g.other, gz=g.ax==='z'?g.pos:g.other; return Math.hypot(gx-P.x,gz-P.z)<2.3&&Math.abs(g.top-P.y)<.6; });
@@ -18497,6 +18650,7 @@ LV.bot=(function(){ const held=new Set(); const kd=c=>{ if(held.has(c)) return; 
     const edge=Player.grounded&&d>.8&&!sup(P.x+ex/d*.75,P.z+ez/d*.75,P.y);
     const foe=[...LV.HZ.walkers,...LV.HZ.guards].find(g=>{ if(g.dead) return false; const gx=g.ax==='x'?g.pos:g.other, gz=g.ax==='z'?g.pos:g.other; const dd=Math.hypot(gx-P.x,gz-P.z); return dd<2.8&&Math.abs(g.top-P.y)<.6&&(ex*(gx-P.x)+ez*(gz-P.z))>0; })||(LV.threats?LV.threats():[]).find(g=>{ const dd=Math.hypot(g.x-P.x,g.z-P.z); return dd<4.6&&dd>.3&&Math.abs(g.top-P.y)<.6&&((g.x-P.x)*(ex)+(g.z-P.z)*(ez))>=0; });
     if((foe||(w.j&&(P.y<top-.3||edge)&&(d<3.6||edge)))&&Player.grounded&&S.jt<=0){ kd('Space'); S.jt=.3; S.dj=w.dj?1:0; }
+    if(w.jat&&Player.grounded&&Math.hypot(P.x-w.jat.x,P.z-w.jat.z)<w.jat.d){ if(S.jt>0){ ku('Space'); S.jt=0; } else { kd('Space'); S.jt=.3; } }
     { const cr=Player.grounded&&d>.8&&World.crates.find(c=>!c.broken&&c.mesh&&Math.abs(c.mesh.position.y-.8-P.y)<.7&&Math.hypot(c.mesh.position.x-P.x,c.mesh.position.z-P.z)<2.1&&((c.mesh.position.x-P.x)*ex+(c.mesh.position.z-P.z)*ez)>0); const sh=(LV.HZ.shooters||[]).find(h=>!h.dead&&Math.abs(h.top-P.y)<.6&&Math.hypot(h.x-P.x,h.z-P.z)<2.2&&((h.x-P.x)*ex+(h.z-P.z)*ez)>0); if((cr||sh)&&!S.sp){ kd('KeyX'); S.sp=.2; } if(S.sp>0){ S.sp-=1/60; if(S.sp<=0){ ku('KeyX'); S.sp=0; } } }
     if(S.jt>0){ S.jt-=1/60; if(S.jt<=0) ku('Space'); }
     if(S.dj===1&&!Player.grounded&&S.jt<=0&&Player.vel.y<3){ kd('Space'); S.jt=.25; S.dj=2; }
@@ -18677,25 +18831,27 @@ body.ux-still #menu,body.ux-still #levels,body.ux-still #settings,body.ux-still 
 .ux-side{ gap:8px!important; padding:14px 12px!important; }
 /* results + game over */
 .ux-center{ position:absolute; inset:0; display:grid; place-items:center; padding:max(8px,env(safe-area-inset-top)) var(--ux-pad) max(8px,env(safe-area-inset-bottom)); }
-.ux-res{ width:min(600px,100%); max-height:100%; overflow-y:auto; padding:14px 18px 14px; display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; scrollbar-width:none; }
+.ux-res{ width:min(720px,100%); max-height:100%; overflow-y:auto; padding:10px 16px 10px; display:flex; flex-direction:column; align-items:center; gap:6px; text-align:center; scrollbar-width:none; }
 .ux-res::-webkit-scrollbar{ display:none; }
-.ux-res h2{ margin:0; font-size:clamp(22px,5vh,32px); font-weight:600; line-height:1.05; }
+.ux-res h2{ margin:0; font-size:clamp(18px,4.6vh,30px); font-weight:600; line-height:1.05; }
 .ux-bigstars{ display:flex; gap:10px; align-items:flex-end; }
-.ux-bigstars svg{ width:44px; height:44px; filter:drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
-.ux-bigstars svg:nth-child(2){ width:56px; height:56px; }
+.ux-bigstars svg{ width:clamp(28px,8vh,44px); height:clamp(28px,8vh,44px); filter:drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
+.ux-bigstars svg:nth-child(2){ width:clamp(36px,10vh,56px); height:clamp(36px,10vh,56px); }
 .ux-bigstars .on{ animation:uxStar .5s cubic-bezier(.3,1.7,.5,1) both; } .ux-bigstars .on path{ fill:url(#uxGold); }
 .ux-bigstars svg:nth-child(2).on{ animation-delay:.18s; } .ux-bigstars svg:nth-child(3).on{ animation-delay:.36s; }
 @keyframes uxStar{ from{ opacity:0; transform:scale(.2) rotate(-40deg); } to{ opacity:1; transform:none; } }
-.ux-tiles{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; width:100%; }
-.ux-tile{ display:flex; align-items:center; gap:9px; padding:7px 10px; border-radius:12px; background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 1px var(--ux-line); text-align:left; }
-.ux-tile i{ flex:none; width:28px; height:28px; display:grid; place-items:center; }
-.ux-tile i svg{ width:24px; height:24px; }
-.ux-tile b{ display:block; font-size:16px; font-weight:600; line-height:1.1; }
-.ux-tile small{ display:block; font-size:11px; color:var(--ux-dim); }
+.ux-tiles{ display:grid; grid-template-columns:repeat(4,1fr); gap:6px; width:100%; }
+.ux-tile{ display:flex; align-items:center; gap:9px; padding:clamp(3px,1vh,7px) 9px; border-radius:11px; background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 1px var(--ux-line); text-align:left; }
+.ux-tile i{ flex:none; width:24px; height:24px; display:grid; place-items:center; }
+.ux-tile i svg{ width:21px; height:21px; }
+.ux-tile b{ display:block; font-size:15px; font-weight:600; line-height:1.1; }
+.ux-tile small{ display:block; font-size:10.5px; white-space:nowrap; color:var(--ux-dim); }
 .ux-score{ display:flex; align-items:baseline; gap:10px; }
 .ux-score span{ font-size:12px; letter-spacing:.28em; color:var(--ux-dim); font-weight:600; }
-.ux-score b{ font-size:28px; font-weight:700; color:var(--ux-acc); }
+.ux-score b{ font-size:24px; font-weight:700; color:var(--ux-acc); }
 .ux-score em{ font-style:normal; font-size:11px; font-weight:600; letter-spacing:.12em; padding:3px 8px; border-radius:6px; background:var(--ux-good); color:#05301a; }
+.ux-res .ux-btn{ height:36px; padding:0 14px; font-size:14px; }
+.ux-foot{ display:flex; gap:14px; align-items:center; justify-content:center; flex-wrap:wrap; width:100%; }
 .ux-acts{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
 .ux-over h2{ font-size:clamp(30px,8vh,52px)!important; color:var(--ux-bad); text-shadow:0 4px 0 rgba(80,0,10,.5); }
 /* ---------- HUD ---------- */
@@ -18747,6 +18903,8 @@ const I={
   slide:'<svg viewBox="0 0 32 32"><path d="M3 25h26" stroke="#fff8" stroke-width="2"/><ellipse cx="17" cy="21" rx="7" ry="3.5" fill="#fff"/><path d="M4 17h6M3 21h5" stroke="#ffc145" stroke-width="2"/></svg>',
   stomp:'<svg viewBox="0 0 32 32"><path d="M16 3v11M11 9l5 5 5-5" fill="none" stroke="#ffc145" stroke-width="3"/><ellipse cx="16" cy="24" rx="10" ry="5" fill="#7ad36a"/><circle cx="12" cy="23" r="1.6" fill="#2a0a24"/><circle cx="20" cy="23" r="1.6" fill="#2a0a24"/></svg>',
   shell:'<svg viewBox="0 0 32 32"><path d="M5 22a11 9 0 0 1 22 0z" fill="#8a9bb0"/><path d="M9 16l2-5M16 13V7M23 16l-2-5" stroke="#dfe6ee" stroke-width="2.5"/><path d="M4 22h24" stroke="#fff" stroke-width="2"/></svg>',
+  foe:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 19l14-14M15 5h4v4M9 19H5v-4"/><path d="M19 19L5 5"/></svg>',
+  skull:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3a7 7 0 0 0-7 7c0 2.6 1.4 4.3 3 5.2V19h8v-3.8c1.6-.9 3-2.6 3-5.2a7 7 0 0 0-7-7z"/><circle cx="9.3" cy="10.5" r="1.4" fill="currentColor"/><circle cx="14.7" cy="10.5" r="1.4" fill="currentColor"/><path d="M10.5 19v-2M13.5 19v-2"/></svg>',
   crate:'<svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="3" fill="#c98a4a"/><path d="M5 5l22 22M27 5L5 27" stroke="#8a5428" stroke-width="3"/><rect x="5" y="5" width="22" height="22" rx="3" fill="none" stroke="#8a5428" stroke-width="2.5"/></svg>',
   metal:'<svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="3" fill="#9aa6b4"/><rect x="5" y="5" width="22" height="22" rx="3" fill="none" stroke="#5d6874" stroke-width="2.5"/><circle cx="9.5" cy="9.5" r="1.6" fill="#5d6874"/><circle cx="22.5" cy="9.5" r="1.6" fill="#5d6874"/><circle cx="9.5" cy="22.5" r="1.6" fill="#5d6874"/><circle cx="22.5" cy="22.5" r="1.6" fill="#5d6874"/></svg>',
   bounce:'<svg viewBox="0 0 32 32"><rect x="5" y="9" width="22" height="18" rx="3" fill="#5ab4ff"/><path d="M10 9V5M16 9V3M22 9V5" stroke="#fff" stroke-width="2.5"/><path d="M11 18l5-5 5 5" fill="none" stroke="#fff" stroke-width="3"/></svg>',
@@ -18801,7 +18959,7 @@ const PAGES=[
     card('sink','Sinking pads','Quicksand, slush and mud pull you down. Don\'t stand still on them.'),
     card('lift','Lifts, gears & movers','They carry you. Wait until one arrives on a solid step, never on a sinking or blinking tile.'),
     card('gust','Wind, steam & geysers','Gusts push you sideways; updrafts and geysers throw you up. Streaks in the air warn you first.'),
-    card('dark','Dark levels','Light the crystal or lantern plates to reveal the path ahead.'),
+    card('dark','Dark levels','Your lantern lights the way. Glowing crystals and edge strips mark the ledges in the dark.'),
   ]],
   ['Goals',[
     card('flag','Reach the goal','Every level ends at the gate. Find your way there — there is often a harder high road and an easier low road.'),
@@ -18940,9 +19098,9 @@ function rComplete(){ const u=layer('complete'); if(!u) return; const cp=$('comp
   const nb=$('nextBtn'), hasNext=nb&&nb.style.display!=='none';
   u.innerHTML=`<div class="ux-dim"></div><div class="ux-center"><div class="ux-res ux-glass"><div class="ux-kicker">${fin?'Campaign complete':'Level complete'}</div><h2>${esc(L.name)}</h2>
     <div class="ux-bigstars">${[0,1,2].map(i=>STAR(i<n)).join('')}</div>
-    <div class="ux-tiles">${tile(`<span style="color:#fff">${U.clock}</span>`,K['Time'],'Time')}${tile(apple(),K['Lumens'],'Collected')}${tile(I.crate,K['Crates Smashed'],'Crates')}${tile(U.combo,K['Max Combo'],'Best combo')}${tile(U.dmg,K['Damage Taken'],'Hits taken')}${tile(U.gold,K['Golden Apple'],'Golden')}</div>
-    <div class="ux-score"><span>SCORE</span><b>${esc(K['SCORE']||'0')}</b>${K['Record']?'<em>NEW BEST</em>':''}</div>
-    <div class="ux-acts">${hasNext?`<button class="ux-btn pri" data-act="next">${esc((nb.textContent||'Next').replace(/[▶›>]/g,'').trim()||'Next')}${U.next}</button>`:''}<button class="ux-btn" data-act="replay">${U.redo}Replay</button><button class="ux-btn" data-act="menu">${U.home}Menu</button></div></div></div>`;
+    <div class="ux-tiles">${tile(`<span style="color:#fff">${U.clock}</span>`,K['Time'],'Time')}${tile(apple(),K['Lumens'],'Collected')}${tile(I.crate,K['Crates Smashed'],'Crates')}${tile(U.combo,K['Max Combo'],'Combo')}${tile(U.dmg,K['Damage Taken'],'Hits taken')}${tile(I.foe,K['Enemies Defeated'],'Enemies')}${tile(I.skull,K['Deaths'],'Deaths')}${tile(U.gold,K['Golden Apple'],'Golden')}</div>
+    <div class="ux-foot"><div class="ux-score"><span>SCORE</span><b>${esc(K['SCORE']||'0')}</b>${K['Record']?'<em>NEW BEST</em>':''}</div>
+    <div class="ux-acts">${hasNext?`<button class="ux-btn pri" data-act="next">${esc((nb.textContent||'Next').replace(/[▶›>]/g,'').trim()||'Next')}${U.next}</button>`:''}<button class="ux-btn" data-act="replay">${U.redo}Replay</button><button class="ux-btn" data-act="menu">${U.home}Menu</button></div></div></div></div>`;
   const c=id=>()=>{ const o=$(id); blur(); o&&o.click(); };
   on(u,{next:c('nextBtn'),replay:c('replayBtn'),menu:c('completeMenu')}); focus1(u); }
 
@@ -19044,56 +19202,56 @@ LVX.level('1-1',{name:'1-1 Canopy Steps',sub:'Bounce up to the treetops',theme:'
 });
 
 /* ---- 12_river.js ---- */
-// 1-2 Rolling River — signature: LOGS that roll down at you + sinking LILY PADS on the river.
-// intro: one log on flat ground (jump it) / develop: logs on a rising slope, lilies that sink if you wait /
-// twist: lilies + a log raft (mover) with a frog hopping on the bank / conclude: canopy decks, a barrel, then the goal dock.
+// 1-2 Rolling River — signature: sinking LILY PADS + LOGS that roll down at you. Shape: a long side-scroller heading EAST
+// down the river (two short north bends over side creeks), height profile: down the falls to the water, then up the far bank.
+// intro: one log on flat ground, two lilies over a pool / develop: lily runs on the river, a log on the gravel bar, a raft /
+// twist: logs tumbling down the rapids as you climb, lilies on the terraces between them / conclude: canopy decks to the goal.
 LVX.level('1-2',{name:'1-2 Rolling River',sub:'Jump the logs, don\'t linger on the lilies',theme:'jungle',sky:['#80d8ff','#c6eb9a'],fog:0xb4df94,fogN:70,fogF:200,amb:.76},{
   theme:'jungle', mood:{hor:0xffd8a0,sun:0xffc070,tint:0xffd090,light:1.0}, hint:'1-2 Rolling River — jump the rolling logs and keep moving on the lily pads!',
   build(B){
-    // ---- A: the bank, the first lilies
-    B.start(0,0,-2,'N',{w:6});
-    B.plat(14,{kind:'ground',w:8}).apples(5);
-    B.plat(6,{gap:2.2,kind:'ledge',w:5}).apples(2).crate('basic',-3,{off:-1.6}).crate('basic',-3,{off:1.6});
-    B.sink(2.6,{gap:2.2,w:2.6});
-    B.sink(2.6,{gap:2.2,w:2.6});
-    B.sink(2.6,{gap:2.2,w:2.6,off:1});
-    B.plat(10,{gap:2.4,dy:.6,kind:'pad',w:8}).apples(3); B.walker(-8,-2,{model:'frog',hop:7,spd:1.6}); B.cp(-3);              // CP1
-    // ---- B: east up the slope, logs roll down at you
-    B.turn('E',{gap:2.4,dy:.8,size:8});
-    B.plat(16,{kind:'ground',w:5}); B.roller(-15,-1,{period:3.6}); B.apples(5);
-    B.plat(5,{gap:2.6,dy:1.2,kind:'ledge',w:4}).apples(2);
-    B.plat(16,{gap:2.4,dy:1.2,kind:'ground',w:5}); B.roller(-15,-1,{period:3,phase:1.2}); B.apples(4).crate('mystery',-8,{off:-1.6});
-    B.plat(5,{gap:2.8,dy:1,kind:'ledge',w:4}); B.bat(1.4,2.2,{wait:true});
-    B.plat(10,{gap:2.6,dy:.6,kind:'pad',w:7}).apples(3); B.cp(-3);                                                              // CP2
-    // optional: a hidden ledge behind the pad with a stack of crates
-    B.branch(B=>{ B.c.lat=-5.6; B.plat(5,{gap:-8,dy:2.6,kind:"ledge",w:3,apples:false,off:-5.6}); B.crate("basic",-2.5,{off:-5.6}).crate("basic",-2.5,{off:-5.6,stack:1}).crate("mystery",-1,{off:-5.6}); });
-    // ---- C: north across the river: lilies, a log raft, a frog
-    B.turn('N',{gap:2.4,size:7});
-    B.sink(2.6,{gap:2.3,w:2.6,off:-1});
-    B.sink(2.6,{gap:2.3,w:2.6,off:1});
-    B.plat(3,{gap:2.3,kind:'stone',w:3});
+    // ---- A: down the falls to the river (east, descending)
+    B.start(0,8,-2,'E',{w:5});
+    B.plat(12,{kind:'ground',w:7}).apples(4);                                                                   // y 8
+    B.plat(6,{gap:2.2,dy:-1.4,kind:'ledge',w:4}).apples(2);                                                    // 6.6
+    B.plat(14,{gap:2.2,dy:-1.4,kind:'ground',w:5}); B.roller(-13,-1,{period:3.8}); B.apples(3);                // 5.2 first log, flat
+    B.sink(2.8,{gap:2.2,dy:-1.2,w:2.8});                                                                       // 4.0 first lilies
+    B.sink(2.8,{gap:2.2,w:2.8});
+    B.plat(10,{gap:2.4,dy:-.8,kind:'pad',w:8}).apples(2); B.walker(-8.5,-6,{model:'frog',hop:7,spd:1.4}); B.cp(-2.5);   // 3.2 CP1
+    // ---- B: on the river: lily runs, a log on the gravel bar, a log raft
+    B.sink(2.8,{gap:2.3,dy:-.8,w:2.8});                                                                        // 2.4
+    B.sink(2.8,{gap:2.3,w:2.8});
+    B.sink(2.8,{gap:2.3,dy:-.4,w:2.8});                                                                        // 2.0
+    B.plat(3,{gap:2.3,kind:'stone',w:3}); B.bat(1.4,2.4,{wait:true});
+    B.plat(14,{gap:2.6,dy:-.4,kind:'ground',w:5}); B.roller(-13,-1,{period:3.2}); B.apples(3);                 // 1.6 gravel bar
+    B.plat(3,{gap:2.3,kind:'stone',w:3});                                                                      // footing before the raft
     B.mover(4,{gap:2.6,amp:2.4,spd:1.0,w:3});
-    B.sink(2.6,{gap:2.4,w:2.6});
-    B.plat(9,{gap:2.4,dy:.6,kind:'pad',w:8}).apples(3); B.walker(-7,-2,{model:'boar'});
-    B.spring(-1.6);
-    B.plat(6,{gap:1,dy:4.4,kind:'ledge',w:5}).apples(2);
-    B.plat(9,{gap:2.6,dy:.8,kind:'pad',w:7}); B.cp(-3);                                                                          // CP3
-    // ---- D: west along the canopy decks: crumbling planks, a barrel, a diving owl
-    B.turn('W',{gap:2.4,dy:.6,size:7});
+    B.plat(10,{gap:2.6,kind:'pad',w:8}).apples(2).crate('mystery',-5,{off:-2.5}); B.cp(-2.5);                  // 1.6 CP2
+    // optional: a mossy shelf above the pad's back edge with the golden apple
+    B.branch(B=>{ B.c.x-=3; B.c.z-=4; B.dir('N'); B.c.lat=0; B.plat(3,{gap:3,dy:2.2,kind:'ledge',w:3,apples:false}); B.relic(-1.5); B.apples(2,{h:.4}); });
+    // ---- first bend: north over a side creek on lilies
+    B.turn('N',{gap:2.4,size:7});                                                                              // 1.6
+    B.sink(2.8,{gap:2.3,w:2.8,off:-1});
+    B.sink(2.8,{gap:2.3,w:2.8,off:1});
+    B.sink(2.8,{gap:2.3,w:2.8,off:-.5});
+    B.turn('E',{gap:2.4,dy:.4,size:7});                                                                        // 2.0
+    // ---- C: up the rapids: logs tumble down at you, lily terraces between
+    B.plat(16,{kind:'ground',w:5}); B.roller(-15,-1,{period:3.2,spd:6.5}); B.apples(3);                        // 2.0
+    B.plat(5,{gap:2.4,dy:1.2,kind:'ledge',w:4}).apples(2);                                                     // 3.2
+    B.sink(2.8,{gap:2.3,dy:.6,w:2.8});                                                                         // 3.8
+    B.sink(2.8,{gap:2.3,dy:.4,w:2.8});                                                                         // 4.2
+    B.plat(16,{gap:2.4,dy:.8,kind:'ground',w:5}); B.roller(-15,-1,{period:3,phase:1.2,spd:6.5}); B.apples(3);  // 5.0
+    B.plat(10,{gap:2.4,dy:.6,kind:'pad',w:8}).apples(2); B.cp(-3);                                             // 5.6 CP3
+    // ---- second bend: north up the bank
+    B.turn('N',{gap:2.4,dy:.6,size:7});                                                                        // 6.2
+    B.plat(5,{gap:2.4,dy:1.2,kind:'ledge',w:5}).apples(2);                                                     // 7.4
+    B.turn('E',{gap:2.4,dy:.6,size:7});                                                                        // 8.0
+    // ---- D: the canopy decks: crumbling planks, a barrel, a mushroom up to the dock
     B.plat(8,{kind:'deck',w:4}).apples(3);
     B.crumble(3,{gap:2.4,w:4});
-    B.crumble(3,{gap:2.4,dy:.4,w:4});
-    B.plat(14,{gap:2.4,dy:.4,kind:'deck',w:4}); B.roller(-13,-1,{look:'barrel',period:3.2,r:.6}); B.apples(4);
-    B.plat(6,{gap:2.8,dy:.8,kind:'ledge',w:4}); B.diver(-3,{model:'owl'});
-    B.plat(9,{gap:2.6,dy:.6,kind:'pad',w:7}).apples(2).crate('mystery',-4); B.cp(-3);                                             // CP4
-    // ---- E: north to the dock: the last lilies and a raft, then a wide finish
-    B.turn('N',{gap:2.4,size:7});
-    B.sink(2.6,{gap:2.3,w:2.6});
-    B.plat(3,{gap:2.3,kind:'stone',w:3});
-    B.mover(4,{gap:2.6,amp:2.2,spd:1.1,w:3,axis:'x'});
-    B.sink(2.6,{gap:2.4,w:2.6,off:-1});
-    B.sink(2.6,{gap:2.3,w:2.6,off:1});
-    B.plat(12,{gap:2.4,dy:.6,kind:'ground',w:9}).apples(5); B.goal(-5);
+    B.crumble(3,{gap:2.4,dy:.4,w:4});                                                                          // 8.4
+    B.plat(14,{gap:2.4,dy:.4,kind:'deck',w:4}); B.roller(-13,-1,{look:'barrel',period:3.2,r:.6}); B.apples(3); // 8.8
+    B.plat(6,{gap:2.6,dy:.6,kind:'ledge',w:4}).apples(2); B.spring(-1.3);                                      // 9.4
+    B.plat(14,{gap:1.2,dy:3.2,kind:'pad',w:10}).apples(5); B.goal(-6);                                         // 12.6
   },
 });
 
@@ -19196,46 +19354,41 @@ LVX.level('2-2',{name:'2-2 Falling Hall',sub:'Keep moving, the floor will not wa
 });
 
 /* ---- 23_escape.js ---- */
-// 2-3 Relic Escape — signature: SINKING SAND + BOULDERS rolling down the dunes. A long side-on run out of the temple.
-// intro: one sand island (don't stop) / develop: boulders down a slope, sand + crushers / twist: sand under rolling boulders /
-// conclude: the desert gate.
-LVX.level('2-3',{name:'2-3 Relic Escape',sub:'The sand swallows the slow',theme:'temple',sky:['#ffd08a','#e07a4a'],fog:0xe8b07a,fogN:70,fogF:210,amb:.66},{
-  theme:'temple', mood:{top:0x3a2a6a,hor:0xff8a4a,sun:0xff6a30,tint:0xff9050,fog:0xc87050,light:.85}, hint:'2-3 Relic Escape — sand sinks under you and boulders roll down the dunes. Don\'t stop!',
+// 2-3 Relic Escape — signature: SWEEPERS (stone bars spinning round a post: jump them as they come round).
+// Shape: a long climb UP out of the tomb halls, seen from behind (north), with one short side-on crusher gallery.
+// intro: one slow sweeper on a wide floor / develop: sweepers between dart scarabs and steps down / twist: two sweepers
+// in one hall + a fast one / conclude: the sunlit gate.
+LVX.level('2-3',{name:'2-3 Relic Escape',sub:'Spinning traps guard the way out',theme:'temple',sky:['#ffd08a','#e07a4a'],fog:0xe8b07a,fogN:70,fogF:210,amb:.66},{
+  theme:'temple', mood:{top:0x3a2a6a,hor:0xff8a4a,sun:0xff6a30,tint:0xff9050,fog:0xc87050,light:.85}, hint:'2-3 Relic Escape — stone bars spin across the halls. Jump them as they come round!',
   build(B){
-    // ---- A: out of the temple door (east, side view)
-    B.start(0,0,-2,'E',{w:6});
-    B.plat(12,{kind:'brick',w:7}).apples(4);
-    B.sink(3,{gap:2.2,w:3.4,look:'sand',color:0xd8b880,hold:1.6});
-    B.sink(3,{gap:2.2,w:3.4,look:'sand',color:0xd8b880,hold:1.6});
-    B.plat(8,{gap:2.2,dy:.6,kind:'ledge',w:6}).apples(3); B.walker(-6,-1.5,{model:'scarab'});
-    B.plat(16,{gap:2.4,dy:.8,kind:'ground',w:5}); B.roller(-15,-1,{look:'boulder',r:.9,period:3.4}); B.apples(5);
-    B.plat(10,{gap:2.6,dy:.6,kind:'pad',w:7}).apples(2); B.cp(-3);                                                        // CP1
-    // ---- B: sand and crushers
-    B.sink(3,{gap:2.3,w:3.4,look:'sand',color:0xd8b880});
-    B.plat(14,{gap:2.3,dy:.4,kind:'brick',w:5}); B.crusher(-10,{phase:0}); B.crusher(-4,{phase:1.7}); B.apples(3);
-    B.sink(3,{gap:2.3,w:3.4,look:'sand',color:0xd8b880});
-    B.sink(3,{gap:2.3,dy:.4,w:3.4,look:'sand',color:0xd8b880});
-    B.plat(6,{gap:2.3,dy:.6,kind:'ledge',w:5}); B.shooter(-2,{model:'drone',h:1.4,period:3.2});
-    B.plat(10,{gap:2.6,dy:.6,kind:'pad',w:7}).apples(2).crate('mystery',-5,{off:-2}); B.cp(-3);                             // CP2
-    // ---- C: a dune climb north (behind view), boulders coming down at you
-    B.turn('N',{gap:2.2,dy:.6,size:8});
-    B.plat(16,{kind:'ground',w:6}); B.roller(-15,-1,{look:'boulder',r:.9,period:3.2}); B.apples(4);
-    B.plat(4,{gap:2.4,dy:1.2,kind:'ledge',w:5});
-    B.plat(16,{gap:2.4,dy:1.2,kind:'ground',w:6}); B.roller(-15,-1,{look:'boulder',r:.9,period:2.8,phase:1}); B.apples(4);
-    B.plat(9,{gap:2.6,dy:.6,kind:'pad',w:8}); B.walker(-7,-2,{model:'scarab',spd:2}); B.cp(-3);                            // CP3
-    // optional: a sand pit ledge with the golden apple, off to the west (two sinking steps)
-    B.branch(B=>{ B.dir('W'); B.c.lat=0; B.c.z+=1.5; B.sink(3,{gap:6.4,w:3,look:'sand',color:0xd8b880}); B.plat(3,{gap:2.6,dy:.8,kind:'ledge',w:3,apples:false}); B.relic(-1.5); });
-    // ---- D: east again along the dune crest: sand + rollers together
-    B.turn('E',{gap:2.2,dy:.6,size:8});
-    B.sink(3,{gap:2.3,w:3.4,look:'sand',color:0xd8b880});
-    B.plat(14,{gap:2.3,dy:.4,kind:'ground',w:5}); B.roller(-13,-1,{look:'boulder',r:.8,period:3}); B.apples(4);
-    B.sink(3,{gap:2.4,w:3.4,look:'sand',color:0xd8b880}); B.bat(1.4,2.4,{model:'bat'});
-    B.sink(3,{gap:2.3,dy:.4,w:3.4,look:'sand',color:0xd8b880});
-    B.plat(9,{gap:2.4,dy:.6,kind:'pad',w:7}).apples(2); B.cp(-3);                                                          // CP4
-    // ---- E: the desert gate
-    B.plat(10,{gap:2.6,kind:'brick',w:5}); B.spikes(-5,2.4,{phase:.5}); B.apples(3);
+    // ---- A: out of the relic chamber, up the steps (behind view)
+    B.start(0,0,-2,'N',{w:7});
+    B.plat(12,{kind:'brick',w:8}).apples(4);
+    B.plat(6,{gap:2.2,dy:1.2,kind:'brick',w:6}).apples(2);
+    B.plat(13,{gap:2.2,dy:1.2,kind:'brick',w:6}); B.sweeper(-6.5,{spd:1.2});                                  // first sweeper: slow
+    B.plat(9,{gap:2.4,dy:1,kind:'pad',w:8}).apples(2); B.walker(-8,-5.5,{model:'clay',spd:1.4}); B.cp(-2.5);     // CP1
+    // ---- B: the hall of sweepers, scarabs over the landings
+    B.plat(13,{gap:2.4,kind:'brick',w:6}); B.sweeper(-6.5,{spd:1.6}); B.apples(3);
+    B.plat(5,{gap:2.6,dy:.6,kind:'ledge',w:5}); B.bat(1.6,2.4,{model:'scarab',wait:true});
+    B.plat(25,{gap:2.4,dy:-.8,kind:'brick',w:6}); B.sweeper(-18,{spd:1.5}); B.sweeper(-6.5,{spd:1.5,phase:1.6}); B.apples(4);
+    B.plat(10,{gap:2.4,dy:-.6,kind:'pad',w:8}).apples(2).crate('mystery',-5,{off:-2.5}); B.cp(-3);                 // CP2
+    // optional: a crumbling ledge off the west side with the golden apple
+    B.branch(B=>{ B.dir('W'); B.c.lat=0; B.c.z+=1.5; B.plat(3,{gap:6.4,dy:.8,kind:'ledge',w:3,apples:false}); B.relic(-1.5); B.apples(2,{h:.4}); });
+    // ---- C: the crusher gallery (side view): presses and spike strips along a narrow ledge
+    B.turn('E',{gap:2.2,dy:.4,size:8});
+    B.plat(14,{kind:'brick',w:5}); B.crusher(-10,{phase:0}); B.crusher(-4,{phase:1.7}); B.apples(3);
+    B.plat(7,{gap:2.4,dy:.6,kind:'brick',w:5}); B.spikes(-3.5,2.4,{phase:.5});
+    B.plat(9,{gap:2.4,dy:.6,kind:'pad',w:8}).apples(2); B.walker(-8,-5.5,{model:'clay',spd:1.6}); B.cp(-2.5);   // CP3
+    // ---- D: the last hall (behind view): a fast sweeper, a step up, two sweepers out of step
+    B.turn('N',{gap:2.2,dy:.4,size:8});
+    B.plat(13,{kind:'brick',w:6}); B.sweeper(-6.5,{spd:1.9}); B.apples(3);
+    B.plat(4,{gap:2.6,dy:.8,kind:'ledge',w:5}); B.bat(1.6,2.4,{model:'bat',wait:true});
+    B.plat(25,{gap:2.6,dy:-.4,kind:'brick',w:6}); B.sweeper(-18,{spd:1.7}); B.sweeper(-6.5,{spd:1.7,phase:2.4}); B.apples(4);
+    B.plat(9,{gap:2.4,dy:-.4,kind:'pad',w:8}).apples(2); B.cp(-3);                                                 // CP4
+    // ---- E: the sunlit gate
+    B.plat(10,{gap:2.4,kind:'brick',w:5}); B.spikes(-5,2.4,{phase:.5}); B.apples(3);
     B.crumble(3,{gap:2.4,w:4});
-    B.plat(14,{gap:2.4,dy:.6,kind:'brick',w:10}).apples(6); B.goal(-6);
+    B.plat(14,{gap:2.4,dy:.6,kind:'brick',w:10}).apples(5); B.goal(-6);
   },
 });
 
@@ -19332,49 +19485,42 @@ LVX.level('3-2',{name:'3-2 Furnace Floor',sub:'Ride the steam, dodge the flames'
 });
 
 /* ---- 33_scrapline.js ---- */
-// 3-3 Scrapline Gauntlet — signature: ENERGY PLATFORMS that blink on and off + falling rivets. The factory exam.
-// intro: two blinking platforms over a safe floor / develop: blinking platforms in a rhythm, rivets falling on the walkway /
-// twist: blinking platforms + presses + a drone / conclude: the scrap bridge collapses behind you.
-LVX.level('3-3',{name:'3-3 Scrapline Gauntlet',sub:'Count the beat, cross on the blink',theme:'factory',sky:['#8a9ab0','#2a3040'],fog:0x7a8494,fogN:55,fogF:180,amb:.58},{
-  theme:'factory', mood:{top:0x2a2030,hor:0xc86a3a,sun:0xff8a50,fog:0x5a3a30,light:.75,tint:0xff8a50}, hint:'3-3 Scrapline Gauntlet — the blue platforms blink. Jump when they light up!',
+// 3-3 Scrapline Gauntlet — signature: CANNONS. Stand in a barrel and it fires you over the scrapyard's big gaps.
+// Shape: island hopping heading NORTH (camera behind), barrel shots between the scrap islands, one side-on press line.
+// intro: one short shot onto a wide island / develop: shots onto islands with falling rivets and a press / twist: barrel to
+// barrel, two shots in a row climbing / conclude: the long shot onto the finish deck. Secondary: crushers, falling scrap.
+LVX.level('3-3',{name:'3-3 Scrapline Gauntlet',sub:'Ride the barrels over the scrapyard',theme:'factory',sky:['#8a9ab0','#2a3040'],fog:0x7a8494,fogN:55,fogF:180,amb:.58},{
+  theme:'factory', mood:{top:0x2a2030,hor:0xc86a3a,sun:0xff8a50,fog:0x5a3a30,light:.75,tint:0xff8a50}, hint:'3-3 Scrapline Gauntlet — step into a barrel and it fires you across the gap!',
   build(B){
-    // ---- A: the scrap yard (east)
-    B.start(0,0,-2,'E',{w:6});
-    B.plat(10,{kind:'metal',w:7}).apples(3);
-    B.phase(3,{gap:2.4,period:3.2,on:2.2,phase:0,w:3});
-    B.phase(3,{gap:2.4,period:3.2,on:2.2,phase:-1.1,w:3});
-    B.plat(12,{gap:2.4,dy:.6,kind:'metal',w:5}); B.dropper(-8,{look:'rivet',period:3.4}); B.dropper(-4,{look:'rivet',period:3.4,phase:1.7}); B.apples(3);
-    B.plat(10,{gap:2.6,dy:.4,kind:'metal',w:7}); B.walker(-8,-2,{model:'boltbot',spd:2.2}); B.cp(-3);                          // CP1
-    // ---- B: north over the shredder: a run of blinking platforms
-    B.turn('N',{gap:2.2,dy:.6,size:7});
-    B.phase(3,{gap:2.4,period:3,on:2,phase:0,w:3});
-    B.phase(3,{gap:2.4,period:3,on:2,phase:-1,w:3,off:1});
-    B.phase(3,{gap:2.4,period:3,on:2,phase:-2,w:3});
-    B.plat(6,{gap:2.4,dy:.6,kind:'metal',w:5}); B.shooter(-2,{model:'buzzdrone',h:1.6,period:3});
-    B.belt(10,{gap:2.4,way:'against',spd:3,w:5}); B.dropper(-5,{look:'rivet',period:3}); B.apples(3);
-    B.plat(9,{gap:2.4,dy:.6,kind:'metal',w:8}).crate('mystery',-4,{off:2.5}); B.cp(-3);                                    // CP2
-    // ---- C: east along the press line
-    B.turn('E',{gap:2.2,size:7});
-    B.plat(14,{kind:'metal',w:5}); B.crusher(-10,{phase:0}); B.crusher(-5,{phase:1.7}); B.apples(3);
-    B.phase(3,{gap:2.4,period:3.2,on:2,phase:0,w:3});
-    B.phase(3,{gap:2.4,dy:.6,period:3.2,on:2,phase:-1,w:3});
-    B.plat(3,{gap:2.4,kind:'metal',w:3});                                   // solid footing: never wait for a gear on a blinking tile
-    B.orbit(3,{gap:2.6,r:2.4,spd:.9,w:3});
-    B.plat(12,{gap:2.6,dy:.4,kind:'metal',w:7}); B.walker(-8,-5,{model:'boltbot',armored:true,spd:1.7}); B.cp(-2.5);          // CP3
-    // optional: the golden apple on a blinking stack behind the pad
-    B.branch(B=>{ B.phase(3,{gap:-7,dy:2.2,period:3,on:2,w:3,off:-6,apples:false}); B.phase(3,{gap:.5,dy:1.6,period:3,on:2,phase:-1,w:3,off:-6,apples:false}); B.relic(-1.5,{off:-6}); });
-    // ---- D: north: blinking platforms with presses and rivets together
-    B.turn('N',{gap:2.2,dy:.6,size:7});
-    B.plat(10,{kind:'metal',w:5}); B.dropper(-7,{look:'rivet',period:3.2}); B.dropper(-3,{look:'rivet',period:3.2,phase:1.6}); B.apples(2);
-    B.phase(3,{gap:2.4,period:2.8,on:1.9,phase:0,w:3});
-    B.phase(3,{gap:2.4,period:2.8,on:1.9,phase:-.95,w:3,off:-1});
-    B.plat(5,{gap:2.4,dy:.6,kind:'metal',w:5}); B.bat(1.4,2.4,{model:'puffmoth'});
-    B.plat(9,{gap:2.6,dy:.4,kind:'metal',w:8}).apples(2); B.cp(-3);                                                          // CP4
-    // ---- E: west over the scrap bridge, it collapses behind you
-    B.turn('W',{gap:2.2,size:7});
-    B.plat(4,{kind:'metal',w:5});
-    B.bridge(30,{gap:.4,gaps:[7,8,16,23],speed:5.6,delay:.8}); B.apples(5);
-    B.plat(14,{gap:.6,dy:0,kind:'metal',w:10}).apples(6); B.goal(-6);
+    // ---- A: the yard gate, the first barrel
+    B.start(0,1,-2,'N',{w:7});
+    B.plat(12,{kind:'metal',w:8}).apples(4);                                                                    // y 1
+    B.plat(10,{gap:2.4,dy:.6,kind:'metal',w:6}).apples(2); B.cannon(-2.5,{dist:12});                          // 1.6 first shot
+    B.plat(12,{gap:7.5,kind:'metal',w:8,apples:false}).apples(3); B.walker(-5.5,-1,{model:'boltbot',spd:1.8});
+    B.plat(10,{gap:2.4,dy:.6,kind:'metal',w:6}); B.dropper(-6.5,{look:'rivet',period:3.4}); B.dropper(-3,{look:'rivet',period:3.4,phase:1.7}); B.apples(2);   // 2.2
+    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:8}); B.cp(-5.5); B.cannon(-2.5,{dist:15,dy:1.6});                    // 2.6 CP1, shot up
+    // ---- B: island to island: a press, bolt-bots, falling rivets
+    B.plat(12,{gap:10.5,dy:1.6,kind:'metal',w:7,apples:false}).apples(2); B.crusher(-6,{phase:0}); B.cannon(-2,{dist:14});   // 4.2
+    B.plat(12,{gap:10,kind:'metal',w:7,apples:false}).apples(2); B.walker(-5,-1,{model:'boltbot',spd:1.6});                 // 4.2
+    B.plat(8,{gap:2.4,dy:-.6,kind:'metal',w:6}); B.cannon(-2.5,{dist:13,dy:1.2});                                            // 3.6
+    B.plat(12,{gap:8.5,dy:1.2,kind:'metal',w:7,apples:false}).apples(2); B.dropper(-8,{look:'rivet',period:3.2}); B.dropper(-4.5,{look:'rivet',period:3.2,phase:1.6}); B.walker(-3,-1,{model:'boltbot',spd:1.4});   // 4.8
+    B.plat(10,{gap:2.4,kind:'pad',w:8}).apples(2).crate('mystery',-5,{off:2.5}); B.cp(-3);                     // 4.8 CP2
+    // optional: a barrel off the west side of the pad fires you to a scrap ledge with the golden apple
+    B.branch(B=>{ B.c.z+=5.5; B.dir('W'); B.c.lat=0; B.cannon(2.8,{dist:12,dy:1.2}); B.plat(4,{gap:12.8,dy:1.2,kind:'metal',w:4,apples:false}); B.relic(-2); B.apples(2,{h:.4}); });
+    // ---- C: the press line (side view, east): presses, a belt under falling scrap, a buzz-drone
+    B.turn('E',{gap:2.2,dy:.4,size:7});                                                                        // 5.2
+    B.plat(14,{kind:'metal',w:5}); B.crusher(-10,{phase:0}); B.crusher(-4.5,{phase:1.7}); B.apples(3);
+    B.belt(10,{gap:2.4,dy:.6,way:'against',spd:3,w:5}); B.dropper(-5,{look:'rivet',period:3}); B.apples(2);   // 5.8
+    B.plat(9,{gap:2.4,dy:.6,kind:'metal',w:5}).apples(2); B.shooter(-1.2,{model:'buzzdrone',h:1.6,period:3.2}); // 6.4
+    B.turn('N',{gap:2.2,dy:.4,size:7}); B.cp();                                                                 // 6.8 CP3
+    // ---- D: barrel to barrel, climbing
+    B.plat(8,{kind:'metal',w:6}); B.cannon(-2.5,{dist:13,dy:2});                                               // 6.8
+    B.plat(8,{gap:8.5,dy:2,kind:'metal',w:6,apples:false}); B.cannon(-2.5,{dist:14,dy:1.2});                  // 8.8 land, walk 2.5 m, shot again
+    B.plat(12,{gap:9.5,dy:1.2,kind:'metal',w:7,apples:false}); B.dropper(-8.5,{look:'rivet',period:3}); B.crusher(-4,{phase:.8}); B.apples(2);   // 10
+    B.belt(10,{gap:2.4,way:'against',spd:3,w:5}); B.crusher(-5,{phase:1.2}); B.apples(2);                                   // 10
+    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:8}).apples(2); B.cp(-5.5); B.cannon(-2.5,{dist:17,dy:2.4});         // 10.4 CP4
+    // ---- E: the long shot onto the finish deck
+    B.plat(14,{gap:12.5,dy:2.4,kind:'metal',w:10,apples:false}).apples(5); B.goal(-6);                        // 12.8
   },
 });
 
@@ -19470,534 +19616,714 @@ LVX.level('4-2',{name:'4-2 Storm Relic Run',sub:'Dodge the dive, outrun the brid
 });
 
 /* ---- 43_core.js ---- */
-// 4-3 Core Ascent — signature: SWINGING BLADES and LIFTS inside a volcano; lava below. A tall climb.
-// intro: a lift on safe ground / develop: blades across the walkways, lifts between tiers / twist: lifts with a blade beside them,
-// fire walks / conclude: the vent at the top.
+// 4-3 Core Ascent — signature: PENDULUM BLADES + LIFTS. Shape: a VERTICAL TOWER inside the volcano: short east/west floors,
+// each one ending in a lift, joined by short north steps — every floor is ~9 m above the last, ~38 m of climb in all.
+// intro: a lift on safe ground, one slow blade / develop: blade + fire on a floor, a lift straight up the shaft /
+// twist: two blades out of step on one floor / conclude: a last blade and lift, the vent to the top.
 LVX.level('4-3',{name:'4-3 Core Ascent',sub:'Climb the heart of the mountain',theme:'core',sky:['#3a1a1a','#ff6a3a'],fog:0x5a2a20,fogN:50,fogF:170,amb:.5},{
-  theme:'core', mood:{top:0x2a0a0a,hor:0xff4a1a,sun:0xff5a20,fog:0x5a1a10,light:.85,tint:0xff6a30}, hint:'4-3 Core Ascent — time your run past the swinging blades and ride the lifts up!',
+  theme:'core', mood:{top:0x2a0a0a,hor:0xff4a1a,sun:0xff5a20,fog:0x5a1a10,light:.85,tint:0xff6a30}, hint:'4-3 Core Ascent — time your run past the swinging blades and ride the lifts up the tower!',
   build(B){
-    // ---- A: the lava floor (north)
-    B.start(0,0,-2,'N',{w:6});
-    B.plat(12,{kind:'pad',w:8}).apples(4);
-    B.plat(10,{gap:2.4,kind:'ledge',w:5}); B.blade(-5,{phase:0}); B.apples(2);
-    B.lift(3,{gap:2.4,rise:3.6,spd:1.2});
-    B.plat(10,{gap:2.4,dy:.2,kind:'pad',w:8}); B.walker(-8,-2,{model:'slug',spd:1.4}); B.cp(-3);                              // CP1
-    // ---- B: east, tier 1: blades and fire
-    B.turn('E',{gap:2.4,dy:.4,size:8});
-    B.plat(24,{kind:'ledge',w:5}); B.blade(-19,{phase:0}); B.fire(-11.5,{phase:.6}); B.blade(-5,{phase:1.3}); B.apples(4);
-    B.lift(3,{gap:2.4,rise:3.6,spd:1.2,phase:1});
-    B.plat(6,{gap:2.4,dy:.2,kind:'ledge',w:5}).apples(2);
-    B.plat(9,{gap:2.6,dy:.6,kind:'pad',w:7}).crate('mystery',-4,{off:-2}); B.cp(-3);                                        // CP2
-    // ---- C: north + west, tier 2
-    B.turn('N',{gap:2.4,dy:.6,size:7});
-    B.lift(3,{gap:2.4,rise:3.4,spd:1.3});
-    B.turn('W',{gap:2.2,dy:.2,size:7});
-    B.plat(18,{gap:0,kind:'ledge',w:5}); B.fire(-15,{phase:0}); B.fire(-11.5,{phase:1.4}); B.blade(-4.8,{phase:.4}); B.apples(3);
-    B.crumble(3,{gap:2.4,w:4});
-    B.crumble(3,{gap:2.4,dy:.6,w:4});
-    B.plat(9,{gap:2.4,dy:.6,kind:'pad',w:7}); B.walker(-7,-2,{model:'slug',spd:1.6}); B.cp(-3);                              // CP3
-    // optional: a basalt shelf with the golden apple above the crumbles
-    B.branch(B=>{ B.plat(4,{gap:-12,dy:3.2,kind:'ledge',w:3,off:-6,apples:false}); B.relic(-2,{off:-6}); });
-    // ---- D: north + east, tier 3: lifts beside blades
-    B.turn('N',{gap:2.4,dy:.6,size:7});
-    B.lift(3,{gap:2.4,rise:3.4,spd:1.3,phase:.5});
-    B.turn('E',{gap:2.2,dy:.2,size:7});
-    B.plat(11,{kind:'ledge',w:5}); B.blade(-5.5,{phase:0}); B.apples(2);
-    B.lift(3,{gap:2.4,rise:3.6,spd:1.2});
-    B.plat(10,{gap:2.4,dy:.2,kind:'ledge',w:5}); B.fire(-6,{phase:.2}); B.fire(-2.5,{phase:1.6}); B.apples(2);
-    B.plat(5,{gap:2.6,dy:.4,kind:'ledge',w:4}); B.bat(1.4,2.4,{model:'bat'});
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                          // CP4
-    // ---- E: the vent at the top
-    B.turn('N',{gap:2.4,dy:.6,size:7});
-    B.plat(8,{kind:'pad',w:6}); B.geyser(-2.6,{period:2.8,pow:19,color:0xffb080});
-    B.plat(6,{gap:1.2,dy:4.4,kind:'ledge',w:6}).apples(2);
-    B.plat(14,{gap:2.4,dy:.6,kind:'pad',w:10}).apples(6); B.goal(-6);
+    // ---- A: the core floor (north): a lift on safe ground
+    B.start(0,1,-2,'N',{w:6});
+    B.plat(9,{kind:'pad',w:8}).apples(3);                                                                       // y 1
+    B.lift(3,{gap:1.6,rise:3.6,spd:1.7});                                                                       // 1 -> 4.6
+    B.turn('E',{gap:2.2,dy:.4,size:8});                                                                         // 5.0
+    // ---- floor 1 (east): the first blade
+    B.plat(12,{kind:'ledge',w:5}); B.blade(-6,{phase:0}); B.apples(3);                                          // 5.0
+    B.plat(3,{gap:2.4,dy:1.2,kind:'ledge',w:4});                                                                // 6.2 footing
+    B.lift(3,{gap:2.2,rise:3.6,spd:1.7,phase:1});                                                               // -> 9.8
+    B.turn('N',{gap:2.2,dy:.4,size:7}); B.cp();                                                                 // 10.2 CP1
+    // ---- north steps up the shaft
+    B.plat(3,{gap:2.2,dy:1.4,kind:'ledge',w:4}).apples(1);                                                      // 11.6
+    B.plat(3,{gap:2.2,dy:1.4,kind:'ledge',w:4}).apples(1);                                                      // 13.0
+    B.turn('W',{gap:2.2,dy:1.2,size:7});                                                                        // 14.2
+    // ---- floor 2 (west): blade, fire jet
+    B.plat(20,{kind:'ledge',w:5}); B.blade(-15,{phase:.4}); B.fire(-7,{phase:0}); B.apples(3);                  // 14.2
+    B.plat(3,{gap:2.4,dy:1.2,kind:'ledge',w:4});                                                                // 15.4 footing
+    B.lift(3,{gap:2.2,rise:3.6,spd:1.7});                                                                       // -> 19.0
+    B.turn('N',{gap:2.2,dy:.4,size:7}); B.cp();                                                                 // 19.4 CP2
+    // optional: a basalt shelf behind the pad with the golden apple (double jump)
+    B.branch(B=>{ B.c.lat=0; B.plat(3,{gap:2.4,dy:3.2,kind:'ledge',w:3,off:-5.2,apples:false}); B.relic(-1.5,{off:-5.2}); });
+    // ---- a lift straight up the shaft
+    B.lift(3,{gap:2.2,rise:3.6,spd:1.7,phase:.5});                                                              // -> 23.0
+    B.turn('E',{gap:2.2,dy:.4,size:7});                                                                         // 23.4
+    // ---- floor 3 (east): two blades out of step
+    B.plat(22,{kind:'ledge',w:5}); B.blade(-17,{phase:0}); B.blade(-6,{phase:1.6}); B.apples(4);               // 23.4
+    B.plat(4,{gap:2.4,dy:1.2,kind:'ledge',w:4}).apples(1);                                                      // 24.6
+    B.lift(3,{gap:2.4,rise:3.6,spd:1.7});                                                                       // -> 28.2
+    B.turn('N',{gap:2.2,dy:.4,size:7}); B.cp();                                                                 // 28.6 CP3
+    B.turn('W',{gap:2.2,dy:1.4,size:7});                                                                        // 30.0
+    // ---- floor 4 (west): a blade, the last lift
+    B.plat(11,{kind:'ledge',w:5}); B.blade(-5.5,{phase:.8}); B.apples(2);                                       // 30.0
+    B.lift(3,{gap:2.2,rise:3.6,spd:1.7});                                                                       // -> 33.6
+    B.turn('N',{gap:2.2,dy:.4,size:7}); B.cp();                                                                 // 34.0 CP4
+    // ---- the vent at the top
+    B.plat(8,{kind:'pad',w:6}); B.geyser(-2.6,{period:2.8,pow:19,color:0xffb080});                              // 34.0
+    B.plat(6,{gap:1.2,dy:4.4,kind:'ledge',w:6}).apples(2);                                                      // 38.4
+    B.plat(14,{gap:2.4,dy:.6,kind:'pad',w:10}).apples(5); B.goal(-6);                                           // 39.0
   },
 });
 
 /* ---- 51_glowcap.js ---- */
-// 5-1 Glowcap Cavern — signature: DARKNESS. Touch the crystal plates to light glowing bridges (they stay lit); glowcaps bounce you.
-// intro: a crystal plate and a short lit bridge / develop: glowcaps between plates, bats in the dark / twist: a plate whose bridge
-// leads past a sliding ledge / conclude: the cave mouth.
-LVX.level('5-1',{name:'5-1 Glowcap Cavern',sub:'Light the way',theme:'crystal',sky:['#1a1e3a','#3a4a7a'],fog:0x1a1e34,fogN:30,fogF:120,amb:.45},{
-  theme:'crystal', dark:true, hint:'5-1 Glowcap Cavern — touch the blue crystal plates to light a bridge. Glowcaps bounce you up!',
+// 5-1 Glowcap Cavern — signature: DARKNESS. A cave lit only by the lantern and glowing crystals; the deeper you go the darker it gets.
+// Shape: a winding cave seen from behind (mostly north, two short side bends) with a two-route hub in the middle:
+// left = steady stepping stones, right = glowcap climb over crumbling crystal (harder, golden apple); both rejoin.
+// intro: the lit cave mouth and a first glowcap / develop: a dim side gallery, glowcaps up the shelves, bats / twist: the blackout
+// gallery — the lantern shrinks and only the crystal veins on the ledge edges show the way / conclude: up a glowcap into the light.
+// Secondary: glowcaps (springs).
+LVX.level('5-1',{name:'5-1 Glowcap Cavern',sub:'Follow the glow',theme:'crystal',sky:['#1a1e3a','#3a4a7a'],fog:0x1a1e34,fogN:30,fogF:120,amb:.45},{
+  theme:'crystal', dark:true, hint:'5-1 Glowcap Cavern — it gets dark down here. Follow the glowing crystals, and bounce on the glowcaps!',
   build(B){
-    const CY=0x6ae8ff;
-    // ---- A: the cave mouth (north)
-    B.start(0,0,-2,'N',{w:6});
-    B.plat(12,{kind:'ground',w:8}).apples(4);
-    B.button(-2,'a',{dur:0,color:CY});
-    B.timed(4,'a',{gap:2.2,w:4,glow:CY});
-    B.timed(4,'a',{gap:.6,dy:.4,w:4,glow:CY}); B.apples(3);
-    B.plat(10,{gap:2.2,dy:.4,kind:'pad',w:8}); B.walker(-8,-2,{model:'slug',spd:1.4}); B.cp(-2);                             // CP1
-    // ---- B: east, glowcaps up the crystal shelves
-    B.turn('E',{gap:2.2,dy:.6,size:8});
-    B.plat(8,{kind:'ledge',w:5}).apples(2); B.spring(-2,{pow:19});
-    B.plat(6,{gap:1,dy:4.4,kind:'ledge',w:5}).apples(2);
-    B.plat(5,{gap:2.6,dy:.4,kind:'ledge',w:4}); B.bat(1.4,2.4,{model:'bat',wait:true});
-    B.plat(7,{gap:2.6,dy:.4,kind:'ledge',w:5}); B.spring(-2,{pow:19});
-    B.plat(10,{gap:1,dy:4.4,kind:'pad',w:7}).apples(3).crate('mystery',-5,{off:-2}); B.cp(-3);                              // CP2
-    // ---- C: north through the dark gallery: two plates, two bridges
-    B.turn('N',{gap:2.2,size:7});
-    B.plat(5,{kind:'ledge',w:5}); B.button(-2,'b',{dur:0,color:CY});
-    B.timed(6,'b',{gap:2.2,w:3.5,glow:CY}); B.apples(3);
-    B.plat(6,{gap:2.2,dy:.4,kind:'ledge',w:5}); B.button(-2,'c',{dur:0,color:CY});
-    B.timed(4,'c',{gap:2.2,w:3.5,glow:CY});
-    B.timed(4,'c',{gap:1.6,dy:.6,w:3.5,off:1,glow:CY}); B.apples(2);
-    B.plat(9,{gap:2.2,dy:.4,kind:'pad',w:8}); B.walker(-7,-2,{model:'slug',spd:1.6}); B.cp(-3);                              // CP3
-    // optional: a geode with the golden apple behind a glowcap
-    B.branch(B=>{ B.c.lat=-2.8; B.spring(-6.5,{pow:19}); B.plat(3,{gap:-8,dy:4.6,kind:'ledge',w:3,off:-7,apples:false}); B.relic(-1.5,{off:-7}); });
-    // ---- D: west: a plate, a bridge, then sliding ledges and a glowcap
-    B.turn('W',{gap:2.2,size:7});
-    B.plat(5,{kind:'ledge',w:5}); B.button(-2,'d',{dur:0,color:CY});
-    B.timed(8,'d',{gap:2.2,w:3.5,glow:CY}); B.apples(3);
-    B.retract(3,{gap:2.4,phase:0});
-    B.retract(3,{gap:2.4,dy:.4,phase:2});
-    B.plat(7,{gap:2.4,dy:.4,kind:'ledge',w:5}); B.spring(-2,{pow:19});
-    B.plat(9,{gap:1,dy:4.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                            // CP4
-    // ---- E: north to the exit
-    B.turn('N',{gap:2.2,size:7});
-    B.plat(6,{kind:'ledge',w:5}).apples(2); B.bat(-3,2.4,{model:'bat',axis:'x',amp:2});
+    const LV=window.LVX, LIT=LV.lit51={}, VEIN=new Set();
+    const light=(lamp,amb)=>{ LIT[B.seg]={lamp,amb}; };      // lantern reach + cave light for the current stretch (by camera segment)
+    // ---- A: the cave mouth (north): still some daylight, a first glowcap on safe ground
+    B.start(0,0,-2,'N',{w:6}); light(24,1.9);
+    B.plat(14,{kind:'ground',w:8}).apples(4); B.walker(-4,-1,{model:'crab',spd:1.2});
+    B.plat(6,{gap:2.4,dy:.6,kind:'crystal',w:5}).apples(2);
+    B.plat(8,{gap:2.4,dy:.6,kind:'ledge',w:6}); B.spring(-1.5,{pow:19});                                     // first glowcap
+    B.plat(6,{gap:1,dy:4.4,kind:'ledge',w:6}).crate('basic',-2,{off:-1.8}).crate('basic',-2,{off:1.8});
+    B.plat(10,{gap:2.4,kind:'pad',w:8}).apples(2); B.cp(-3);                                                   // CP1
+    // ---- B: east through the dim gallery: glowcaps up the crystal shelves, a bat over the gap
+    B.turn('E',{gap:2.2,dy:.4,size:8}); light(20,1);
+    B.plat(7,{kind:'ledge',w:5}); B.spring(-1.5,{pow:19});
+    B.plat(6,{gap:1,dy:4.4,kind:'crystal',w:5}).apples(2);
+    B.bat(1.4,2.4,{model:'bat',wait:true,spd:1.6});
+    B.plat(8,{gap:2.6,dy:.4,kind:'ledge',w:5});
+    B.plat(5,{gap:2.6,kind:'ledge',w:5}); B.spring(-1.5,{pow:19});
+    B.plat(10,{gap:1,dy:4.4,kind:'pad',w:8}).apples(2).crate('mystery',-5,{off:-2}); B.cp(-3);               // CP2
+    // ---- C: the hub (north): two routes through the crystal hall, they meet again at the far pad
+    B.turn('N',{gap:2.2,size:8}); light(19,.85);
+    B.plat(8,{gap:2.4,dy:.4,kind:'pad',w:16}).apples(1);
+    // right route (harder): a glowcap up to crumbling crystal shelves, the golden apple, then a drop onto the far pad
+    B.branch(B=>{ B.c.lat=4.5; B.spring(-1.6,{pow:19});
+      B.plat(4,{gap:1,dy:4.4,kind:'crystal',w:3,off:4.5,apples:false}).apples(2,{off:4.5});
+      B.crumble(3,{gap:2.4,w:3,off:4.5,apples:false});
+      B.plat(3,{gap:2.4,dy:.4,kind:'crystal',w:3,off:4.5,apples:false}); B.relic(-1.5,{off:4.5});
+      B.crumble(3,{gap:2.4,w:3,off:4.5,apples:false});
+      B.plat(3,{gap:2.4,kind:'crystal',w:3,off:4.5,apples:false}).apples(1,{off:4.5}); });
+    // left route (steady): stepping stones and a bat
+    B.plat(5,{gap:2.4,dy:.4,kind:'stone',w:4,off:-4});
+    B.plat(8,{gap:2.4,kind:'ledge',w:4,off:-4});
+    B.bat(1.4,2.4,{model:'bat',wait:true,spd:1.6});
+    B.plat(4,{gap:2.6,dy:.4,kind:'stone',w:4,off:-4}).apples(2);
+    B.plat(4,{gap:2.6,dy:.4,kind:'stone',w:4,off:-4});
+    B.plat(10,{gap:2.6,dy:.4,kind:'pad',w:16}).apples(2); B.cp(-3);                                          // CP3 (both routes land here)
+    // ---- D: the blackout gallery (west, then north): the lantern shrinks, crystal veins mark every edge
+    B.turn('W',{gap:2.2,size:7}); light(11,.32); VEIN.add(B.seg);
+    B.plat(6,{kind:'ledge',w:5});
     B.crumble(3,{gap:2.4,w:4});
-    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                           // CP5
-    // ---- F: east: the last plate lights a split bridge, a glowcap pops you up to the exit
-    B.turn('E',{gap:2.2,size:7});
-    B.plat(5,{kind:'ledge',w:5}); B.button(-2,'e',{dur:0,color:CY});
-    B.timed(5,'e',{gap:2.2,w:3.5,glow:CY}); B.apples(2);
-    B.timed(4,'e',{gap:1.8,dy:.6,w:3.5,off:-1,glow:CY});
-    B.plat(8,{gap:2.2,dy:.4,kind:'ledge',w:5}); B.walker(-7,-4,{model:'slug',spd:1.6}); B.spring(-1.5,{pow:19});
-    B.plat(14,{gap:1,dy:4.4,kind:'pad',w:10}).apples(6); B.goal(-6);
+    B.plat(6,{gap:2.4,dy:.4,kind:'ledge',w:5});
+    B.plat(8,{gap:2.6,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                            // CP4
+    B.turn('N',{gap:2.2,size:7}); light(10,.28); VEIN.add(B.seg);
+    B.plat(5,{kind:'stone',w:4}).apples(2);
+    B.plat(4,{gap:2.6,dy:.4,kind:'stone',w:3.5,off:1.6});
+    B.bat(1.4,2.4,{model:'jelly',wait:true,spd:1.6});
+    B.plat(4,{gap:2.6,dy:.4,kind:'stone',w:3.5,off:-1.6}).apples(1);
+    B.plat(4,{gap:2.6,dy:.4,kind:'stone',w:3.5,off:1.4});
+    B.plat(7,{gap:2.6,dy:.4,kind:'ledge',w:5}); B.spring(-1.5,{pow:19});
+    // ---- E: up the last glowcap into the light of the far cave mouth
+    B.dir('N'); light(24,2.1);
+    B.plat(9,{gap:1,dy:4.4,kind:'pad',w:8}).apples(2); B.cp(-3);                                             // CP5
+    B.plat(6,{gap:2.4,dy:.4,kind:'crystal',w:5}).apples(2);
+    B.plat(14,{gap:2.4,dy:.4,kind:'pad',w:10}).apples(5); B.goal(-6);
+    LIT.def={lamp:20,amb:1};
+    // ---- glow: crystal veins on every edge of the blackout ledges + small crystal clusters on ledge corners everywhere
+    const G=new THREE.BoxGeometry(1,1,1), C=new THREE.ConeGeometry(.2,1,5); C.translate(0,.5,0);
+    const gm=c=>{ const m=new THREE.MeshBasicMaterial({color:c}); m.userData.rr44=true; return m; };
+    const strips=[], cones={0x7af0ff:[],0xff8ae0:[],0xb9a0ff:[]}, M=new THREE.Matrix4(), Q=new THREE.Quaternion(), E=new THREE.Euler();
+    const plats=LV.pieces.filter(p=>p.t==='plat');
+    plats.forEach((p,i)=>{ const y=p.top-.07, o=.12, W=p.x1-p.x0, D=p.z1-p.z0;
+      if(VEIN.has(p.seg)&&!p.branch){ strips.push([(p.x0+p.x1)/2,y,p.z1+o,W+o*2,.05,.06],[(p.x0+p.x1)/2,y,p.z0-o,W+o*2,.05,.06],[p.x0-o,y,(p.z0+p.z1)/2,.06,.05,D],[p.x1+o,y,(p.z0+p.z1)/2,.06,.05,D]); }
+      const keys=Object.keys(cones); [[p.x0+.35,p.z0+.35],[p.x1-.35,p.z0+.35],[p.x0+.35,p.z1-.35],[p.x1-.35,p.z1-.35]].forEach((c,k)=>{ const h=LV.hsh(i,k,3); if(h>.45) return;
+        const col=keys[Math.floor(LV.hsh(i,k,7)*3)]; for(let n=0;n<3;n++){ const s=.35+LV.hsh(i,k,n)*.6; E.set((LV.hsh(n,i,k)-.5)*.7,LV.hsh(k,n,i)*6,(LV.hsh(i,n,k)-.5)*.7); Q.setFromEuler(E);
+          M.compose(new THREE.Vector3(c[0]+(LV.hsh(n,k,i)-.5)*.4,p.top-.05,c[1]+(LV.hsh(k,i,n)-.5)*.4),Q,new THREE.Vector3(s*.9,s*1.6,s*.9)); cones[col].push(M.clone()); } }); });
+    if(strips.length){ const im=new THREE.InstancedMesh(G,gm(0x1fb8ff),strips.length); strips.forEach((s,i)=>{ M.compose(new THREE.Vector3(s[0],s[1],s[2]),new THREE.Quaternion(),new THREE.Vector3(s[3],s[4],s[5])); im.setMatrixAt(i,M); }); im.frustumCulled=false; LV.reg(im); }
+    Object.keys(cones).forEach(c=>{ const L=cones[c]; if(!L.length) return; const im=new THREE.InstancedMesh(C,gm(+c),L.length); L.forEach((m,i)=>im.setMatrixAt(i,m)); im.frustumCulled=false; LV.reg(im); });
+    LV.g51=null;
   },
 });
+// darkness that changes along the cave: the lantern's reach and the cave light follow the stretch the player is in (LV.lit51 by segment)
+(function(){ const LV=window.LVX; const _t=LV.hzTick; LV.hzTick=function(dt){ _t(dt); if(LV.key!=='5-1'||!LV.darkLight||!LV.darkSaved||!LV.lit51) return;
+  const z=LV.zone, m=(z&&LV.lit51[z.seg])||LV.lit51.def||{lamp:20,amb:1}; const s=LV.g51||(LV.g51={lamp:m.lamp,amb:m.amb}); const k=1-Math.exp(-dt*1.6);
+  s.lamp+=(m.lamp-s.lamp)*k; s.amb+=(m.amb-s.amb)*k; LV.darkLight.distance=s.lamp; LV.darkLight.intensity=2.4+(20-s.lamp)*.06;
+  LV.darkSaved.forEach(([l,i])=>{ l.intensity=i*(l.isAmbientLight||l.isHemisphereLight?.32:.22)*s.amb; }); }; })();
 
 /* ---- 52_ravine.js ---- */
-// 5-2 Minecart Ravine — signature: RAIL CARTS (moving platforms on rails) across a crystal ravine + crystal planks that shatter.
-// intro: one cart over a short gap / develop: carts in a chain, shattering planks / twist: carts that run sideways under bats /
-// conclude: the mine office.
-LVX.level('5-2',{name:'5-2 Minecart Ravine',sub:'Hop the carts across the deep',theme:'crystal',sky:['#202848','#5a6aa8'],fog:0x2a3050,fogN:40,fogF:150,amb:.55},{
-  theme:'crystal', mood:{top:0x0a1028,hor:0x3a5aa0,sun:0x9ab8ff,fog:0x22305a,light:.85,tint:0x9ab8ff,stars:1}, hint:'5-2 Minecart Ravine — jump on the rail carts and ride them across. Crystal planks shatter!',
+// 5-2 Minecart Ravine — signature: RAIL CARTS (platforms running on long mine tracks) and cage lifts.
+// Shape: a side-scroller heading east: down into the crystal ravine on carts and ledges, along the stream at the bottom
+// (one short north bend), then up and out on cage lifts and high rails.
+// intro: one cart across a gap on the rim / develop: carts dropping into the ravine, a cart-to-cart change mid-ride /
+// twist: long high rails between cage lifts / conclude: the last lift to the mine office on the far rim.
+// Secondary: crumbling planks (light).
+LVX.level('5-2',{name:'5-2 Minecart Ravine',sub:'Ride the rails down and out',theme:'crystal',sky:['#202848','#5a6aa8'],fog:0x2a3050,fogN:40,fogF:150,amb:.55},{
+  theme:'crystal', mood:{top:0x0a1028,hor:0x3a5aa0,sun:0x9ab8ff,fog:0x22305a,light:.85,tint:0x9ab8ff,stars:1}, hint:'5-2 Minecart Ravine — hop on the carts and ride the rails. Jump off at the far end of the track!',
   build(B){
-    // ---- A: the mine yard (east)
-    B.start(0,0,-2,'E',{w:6});
-    B.plat(12,{kind:'ground',w:7}).apples(4).crate('basic',-5,{off:-2}).crate('basic',-3.5,{off:-2});
-    B.mover(4,{gap:2.4,amp:2.6,spd:1.0,w:4,glow:0x80e8ff});
-    B.plat(8,{gap:2.6,dy:.4,kind:'ledge',w:5}).apples(2);
-    B.crumble(3,{gap:2.4,w:4});
+    const LV=window.LVX, GL=0x80e8ff, TR=[];               // TR: track pieces [x0,x1,y0,y1,z0,z1,material]
+    const box=(x0,x1,y0,y1,z0,z1,m)=>TR.push([x0,x1,y0,y1,z0,z1,m]);
+    // a cart on a rail: amp = metres each way from its home; the rail runs the whole travel, on trestles down into the dark
+    const cart=(o)=>{ const amp=o.amp||3, len=o.len||4; B.mover(len,Object.assign({gap:amp+.4,w:4,glow:GL,spd:1.05},o,{amp}));
+      const r=B.last.r, top=B.last.top, ax=LV.DIRS[B.c.dir].ax, y=top-1.25;
+      if(ax==='x'){ const x0=r.x0-amp-.3, x1=r.x1+amp+.3, zc=(r.z0+r.z1)/2; box(x0,x1,y-.14,y,zc-1.3,zc-1.1,0); box(x0,x1,y-.14,y,zc+1.1,zc+1.3,0);
+        for(let x=x0+.4;x<x1;x+=1.15) box(x-.18,x+.18,y-.3,y-.14,zc-1.7,zc+1.7,1);
+        for(let x=x0+.6;x<x1;x+=4.2){ box(x-.18,x+.18,y-14,y-.3,zc-1.5,zc-1.2,1); box(x-.18,x+.18,y-14,y-.3,zc+1.2,zc+1.5,1); } }
+      else { const z0=r.z0-amp-.3, z1=r.z1+amp+.3, xc=(r.x0+r.x1)/2; box(xc-1.3,xc-1.1,y-.14,y,z0,z1,0); box(xc+1.1,xc+1.3,y-.14,y,z0,z1,0);
+        for(let z=z0+.4;z<z1;z+=1.15) box(xc-1.7,xc+1.7,y-.3,y-.14,z-.18,z+.18,1);
+        for(let z=z0+.6;z<z1;z+=4.2){ box(xc-1.5,xc-1.2,y-14,y-.3,z-.18,z+.18,1); box(xc+1.2,xc+1.5,y-14,y-.3,z-.18,z+.18,1); } }
+      return B; };
+    // a cage lift: guide posts and a head beam on the back side (nothing between the camera and the cage)
+    const lift=(o)=>{ B.lift(o.len||3.5,Object.assign({w:3.5,glow:GL,spd:1.2},o)); const r=B.last.r, top=B.last.top;
+      [[r.x0-.25,r.z0-.25],[r.x1+.25,r.z0-.25]].forEach(([x,z])=>box(x-.14,x+.14,top-o.rise-8,top+2.6,z-.14,z+.14,0));
+      box(r.x0-.4,r.x1+.4,top+2.6,top+2.9,r.z0-.4,r.z0-.1,1); return B; };
+
+    // ---- A: the mine yard on the rim (y 12) and the first cart
+    B.start(0,12,-2,'E',{w:6});
+    B.plat(12,{kind:'ground',w:7}).apples(4).crate('basic',-5).crate('basic',-3.5);
+    cart({amp:3});                                                                            // first cart: one short ride
+    B.plat(7,{gap:3.4,kind:'ledge',w:5}).apples(2); B.walker(-2.6,-.8,{model:'crab',spd:1.2});
+    B.plat(6,{gap:2.4,dy:-2.4,kind:'ledge',w:5}).apples(2);
+    cart({amp:3,dy:-1.6,phase:1});                                                            // a cart that takes you down
+    B.plat(10,{gap:3.4,dy:-1.6,kind:'pad',w:7}).apples(2); B.cp(-3);                                                          // CP1 (y 6.4)
+    // ---- B: into the ravine: a plank, then two carts in a row (change carts at the far end)
+    B.crumble(3,{gap:2.4,dy:-1.2,w:4});
+    B.plat(5,{gap:2.4,dy:-1.2,kind:'ledge',w:5}).apples(2);
+    cart({amp:3.2,dy:-.8,phase:0});
+    cart({amp:3.2,dy:-.8,phase:Math.PI,gap:6.8});                                             // opposite stroke: they meet at the change
+    B.plat(6,{gap:3.6,dy:-.8,kind:'ledge',w:5}).apples(2);
+    B.bat(1.4,2.4,{model:'bat',wait:true,spd:1.6});
+    B.plat(10,{gap:2.6,kind:'pad',w:8}).apples(2).crate('mystery',-5,{off:-2}); B.cp(-3);                           // CP2 (y 1.6, the ravine floor)
+    // ---- C: along the stream at the bottom: a short north bend with a cart up the gully
+    B.turn('N',{gap:2.2,size:8});
+    B.plat(7,{kind:'stone',w:5}).apples(2); B.walker(-3,-.8,{model:'crab',spd:1.3});
+    cart({amp:3,dy:.4,phase:.5});
+    B.plat(8,{gap:3.4,dy:.4,kind:'pad',w:8}).apples(2); B.cp(-3);                                                          // CP3 (y 2.4)
+    B.turn('E',{gap:2.2,size:8});
+    // optional: a siding off the bend with the golden apple (a cart into a crystal niche)
+    B.branch(B=>{ B.dir('N'); B.c.lat=0; B.c.x-=2; B.c.z-=4; B.plat(3,{gap:2.6,dy:1.2,kind:'stone',w:3,apples:false}); B.plat(3,{gap:2.6,dy:1.2,kind:'crystal',w:3,apples:false}); B.relic(-1.5); B.apples(2,{h:.5}); });
+    // ---- D: up and out: cage lifts and a long high rail (the twist)
+    B.bat(1.3,2.4,{model:'jelly',wait:true,spd:1.6});
+    B.plat(5,{gap:2.6,kind:'ledge',w:5});
+    lift({gap:2.4,rise:4});
+    B.plat(5,{gap:1.2,kind:'ledge',w:5}).apples(2);
+    cart({amp:4.5,spd:.95,phase:2});                                                           // long high rail
+    B.plat(5,{gap:4.9,kind:'ledge',w:5});
+    lift({gap:2.4,rise:4,phase:1.5});
+    B.plat(9,{gap:1.2,kind:'pad',w:7}).apples(2); B.cp(-3);                                                                 // CP4 (y 10.4)
     B.crumble(3,{gap:2.4,dy:.4,w:4});
-    B.plat(10,{gap:2.4,dy:.4,kind:'pad',w:7}); B.walker(-8,-2,{model:'crab',spd:1.8}); B.cp(-3);                              // CP1
-    // ---- B: two carts in a row
-    B.mover(4,{gap:2.6,amp:2.6,spd:1.0,w:4,glow:0x80e8ff});
-    B.mover(4,{gap:2.6,dy:.4,amp:2.4,spd:1.1,phase:1.4,w:4,glow:0x80e8ff});
-    B.plat(6,{gap:2.6,dy:.4,kind:'ledge',w:5}).apples(2); B.bat(1.4,2.4,{model:'bat'});
-    B.plat(10,{gap:2.6,dy:.4,kind:'pad',w:7}).crate('mystery',-5,{off:-2}); B.cp(-3);                                       // CP2
-    // ---- C: north: sideways carts under bats
-    B.turn('N',{gap:2.2,size:7});
-    B.mover(4,{gap:2.4,amp:2.4,spd:1.0,w:4,axis:'x',glow:0x80e8ff});
-    B.plat(3,{gap:2.4,kind:'stone',w:3});
-    B.mover(4,{gap:2.4,amp:2.4,spd:1.1,w:4,axis:'x',phase:1,glow:0x80e8ff});
-    B.plat(6,{gap:2.4,dy:.4,kind:'ledge',w:5}); B.bat(-3,2.6,{model:'bat',axis:'x',amp:2.2});
-    B.crumble(3,{gap:2.4,w:4});
-    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:8}); B.walker(-7,-2,{model:'crab',spd:2}); B.cp(-3);                                // CP3
-    // optional: a cart siding with the golden apple
-    B.branch(B=>{ B.dir('E'); B.c.lat=0; B.c.z+=2; B.plat(3,{gap:6.6,dy:1.2,kind:'stone',w:3,apples:false}); B.plat(3,{gap:2.6,dy:1.2,kind:'ledge',w:3,apples:false}); B.relic(-1.5); });
-    // ---- D: west along the ravine wall: shattering planks and carts
-    B.turn('W',{gap:2.2,size:7});
-    B.crumble(3,{gap:2.4,w:4});
-    B.crumble(3,{gap:2.4,dy:.4,w:4});
-    B.plat(3,{gap:2.4,kind:'stone',w:3});
-    B.mover(4,{gap:2.4,amp:2.6,spd:1.0,w:4,glow:0x80e8ff});
-    B.plat(8,{gap:2.6,dy:.4,kind:'ledge',w:5}); B.shooter(-2,{model:'wisp',h:1.6,period:3.2}); B.apples(2);
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                          // CP4
-    // ---- E: north to the mine office
-    B.turn('N',{gap:2.2,size:7});
-    B.mover(4,{gap:2.4,amp:2.4,spd:1.1,w:4,glow:0x80e8ff});
-    B.crumble(3,{gap:2.6,w:4});
-    B.plat(14,{gap:2.4,dy:.4,kind:'pad',w:10}).apples(6); B.goal(-6);
+    B.plat(5,{gap:2.4,dy:.4,kind:'ledge',w:5});
+    cart({amp:4,spd:1,phase:0,dy:.4});
+    B.plat(5,{gap:4.4,dy:.4,kind:'ledge',w:5}).apples(2);
+    // ---- E: the last lift to the mine office on the far rim
+    lift({gap:2.4,rise:4.4,phase:3});
+    B.plat(14,{gap:1.2,kind:'pad',w:10}).apples(5); B.goal(-6);
+    // ---- track art (instanced: rails/posts = iron, sleepers/frames = timber)
+    const mats=[LV.mat(0x2a2e36,{vertexColors:false,roughness:.6,metalness:.1}),LV.mat(0x3e2818,{vertexColors:false,roughness:.9})], G=new THREE.BoxGeometry(1,1,1), M=new THREE.Matrix4(), Q=new THREE.Quaternion();
+    [0,1].forEach(k=>{ const L=TR.filter(t=>t[6]===k); if(!L.length) return; const im=new THREE.InstancedMesh(G,mats[k],L.length);
+      L.forEach((t,i)=>{ M.compose(new THREE.Vector3((t[0]+t[1])/2,(t[2]+t[3])/2,(t[4]+t[5])/2),Q,new THREE.Vector3(t[1]-t[0],t[3]-t[2],t[5]-t[4])); im.setMatrixAt(i,M); });
+      im.frustumCulled=false; im.receiveShadow=true; LV.reg(im); });
   },
 });
 
 /* ---- 53_collapse.js ---- */
-// 5-3 Crystal Collapse — signature: STALACTITES that fall from the roof + blinking crystal platforms; the cavern caves in.
-// intro: one falling stalactite with a clear shadow / develop: stalactites on the walkways, blinking crystals / twist: blinking
-// crystals under falling rock / conclude: the collapsing crystal bridge out.
-LVX.level('5-3',{name:'5-3 Crystal Collapse',sub:'Watch the shadows above',theme:'crystal',sky:['#2a1a3a','#7a5aa8'],fog:0x2a2040,fogN:40,fogF:150,amb:.52},{
-  theme:'crystal', mood:{top:0x1a0a2a,hor:0x7a4ab0,sun:0xc89aff,fog:0x3a2a5a,light:.85,tint:0xc89aff}, hint:'5-3 Crystal Collapse — a dark shadow means rock is about to fall there!',
+// 5-3 Crystal Collapse — signature: FALLING CRYSTALS (shards drop from the roof; a shadow warns first) + COLLAPSING BRIDGES.
+// Shape: an escape run seen from behind (mostly north) with one long side-on crossing over the chasm on collapsing bridges.
+// intro: one shard on a wide floor + a short bridge that falls behind you / develop: a gallery where shards fall in a zig-zag,
+// weave between the shadows / twist: the long side-on crossing: two collapsing spans and a rock island under falling shards /
+// conclude: the last shards and a long collapsing bridge out of the cave.
+LVX.level('5-3',{name:'5-3 Crystal Collapse',sub:'Run before the cave comes down',theme:'crystal',sky:['#2a1a3a','#7a5aa8'],fog:0x2a2040,fogN:40,fogF:150,amb:.52},{
+  theme:'crystal', mood:{top:0x1a0a2a,hor:0x7a4ab0,sun:0xc89aff,fog:0x3a2a5a,light:.85,tint:0xc89aff}, hint:'5-3 Crystal Collapse — a dark shadow means a crystal is about to fall there. Bridges collapse behind you: keep moving!',
   build(B){
-    // ---- A: the cave floor (north)
+    const drop=(a,lat,o)=>{ const l=B.c.lat; B.c.lat=lat; B.dropper(a,Object.assign({look:'icicle'},o)); B.c.lat=l; return B; };   // a crystal shard at a lateral spot
+    // ---- A: the cave floor (north): one shard on wide ground, then a first short bridge
     B.start(0,0,-2,'N',{w:6});
-    B.plat(14,{kind:'ground',w:8}); B.dropper(-6,{look:'rock',period:3.4}); B.apples(4);
-    B.phase(3,{gap:2.4,period:3.2,on:2.2,w:3,glow:0xc890ff});
-    B.phase(3,{gap:2.4,period:3.2,on:2.2,phase:-1.1,w:3,glow:0xc890ff});
-    B.plat(10,{gap:2.4,dy:.4,kind:'pad',w:8}); B.walker(-8,-2,{model:'crab',spd:1.8}); B.cp(-3);                             // CP1
-    // ---- B: east along the crystal shelf: falling rock
+    B.plat(14,{kind:'ground',w:8}).apples(4); drop(-6,0,{period:3.4});
+    B.plat(6,{gap:2.4,dy:.6,kind:'ledge',w:6}).apples(2);
+    B.bridge(10,{gap:.4,gaps:[5],speed:5,delay:1});
+    B.plat(10,{gap:.4,kind:'pad',w:8}).apples(2); B.cp(-3);                                                                   // CP1
+    // ---- B: the shard gallery: shards fall in a zig-zag, weave between the shadows
+    B.plat(18,{gap:2.4,dy:.4,kind:'crystal',w:7}); drop(-15,-1.6,{period:3.2}); drop(-10,1.6,{period:3.2,phase:1.1}); drop(-5,-1.2,{period:3.2,phase:2.2}); B.apples(4);
+    B.plat(5,{gap:2.6,dy:.6,kind:'ledge',w:5}).apples(1);
+    B.bat(1.4,2.4,{model:'bat',wait:true});
+    B.plat(10,{gap:2.6,dy:.4,kind:'pad',w:8}).apples(2).crate('mystery',-5,{off:-2.5}); B.cp(-3);                                        // CP2
+    // optional: a crystal niche off the west side of the pad with the golden apple, under a falling shard
+    B.branch(B=>{ B.dir('W'); B.c.lat=0; B.c.z+=2; B.plat(3,{gap:6.6,dy:1,kind:'crystal',w:3,apples:false}); B.relic(-1.5); B.dropper(-1.5,{look:'icicle',period:3}); B.plat(3,{gap:2.4,dy:.8,kind:'stone',w:3,apples:false}).apples(2); });
+    // ---- C: the long side-on crossing (east): two collapsing spans, a rock island under falling shards
     B.turn('E',{gap:2.2,dy:.4,size:8});
-    B.plat(14,{kind:'ledge',w:5}); B.dropper(-10,{look:'rock',period:3.2}); B.dropper(-5,{look:'rock',period:3.2,phase:1.6}); B.apples(3);
-    B.plat(5,{gap:2.6,dy:.6,kind:'ledge',w:4}); B.bat(1.4,2.4,{model:'bat'});
-    B.phase(3,{gap:2.4,dy:.4,period:3,on:2,w:3,glow:0xc890ff});
-    B.plat(10,{gap:2.4,dy:.4,kind:'pad',w:7}).crate('mystery',-5,{off:-2}); B.cp(-3);                                      // CP2
-    // ---- C: north: blinking crystals under falling rock
-    B.turn('N',{gap:2.2,size:7});
-    B.phase(3,{gap:2.4,period:3,on:2,w:3,glow:0xc890ff});
-    B.phase(3,{gap:2.4,period:3,on:2,phase:-1,w:3,off:1,glow:0xc890ff});
-    B.plat(10,{gap:2.4,dy:.4,kind:'ledge',w:5}); B.dropper(-5,{look:'rock',period:3}); B.apples(2);
-    B.phase(3,{gap:2.4,period:3,on:2,w:3,glow:0xc890ff});
-    B.phase(3,{gap:2.4,dy:.4,period:3,on:2,phase:-1,w:3,off:-1,glow:0xc890ff});
-    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:8}); B.walker(-7,-2,{model:'crab',spd:2}); B.cp(-3);                                // CP3
-    // optional: the golden apple in a crystal niche (blinking steps up)
-    B.branch(B=>{ B.phase(3,{gap:-7,dy:2.2,period:3,on:2,w:3,off:-6,apples:false,glow:0xc890ff}); B.phase(3,{gap:.6,dy:1.8,period:3,on:2,phase:-1,w:3,off:-6,apples:false,glow:0xc890ff}); B.relic(-1.5,{off:-6}); });
-    // ---- D: west: stalactites and a crusher-like column
-    B.turn('W',{gap:2.2,size:7});
-    B.plat(16,{kind:'ledge',w:5}); B.dropper(-13,{look:'rock',period:3}); B.dropper(-8,{look:'rock',period:3,phase:1}); B.dropper(-3,{look:'rock',period:3,phase:2}); B.apples(4);
-    B.crumble(3,{gap:2.4,w:4});
-    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                          // CP4
-    // ---- E: north over the collapsing crystal bridge
-    B.turn('N',{gap:2.2,size:7});
-    B.plat(4,{kind:'ledge',w:5});
-    B.bridge(30,{gap:.4,gaps:[6,7,15,22],speed:5.6,delay:.8}); B.apples(5);
-    B.plat(14,{gap:.6,kind:'pad',w:10}).apples(6); B.goal(-6);
+    B.plat(5,{kind:'ledge',w:5}).apples(2);
+    B.bridge(14,{gap:.4,gaps:[4,9],speed:5.4,delay:.8}); B.apples(3);
+    B.plat(9,{gap:.4,kind:'ledge',w:5}); B.dropper(-6,{look:'rock',period:3.2}); B.dropper(-2.6,{look:'icicle',period:3.2,phase:1.4});
+    B.bridge(16,{gap:.4,gaps:[5,10,11],speed:5.8,delay:.7}); B.apples(3);
+    B.plat(10,{gap:.4,kind:'pad',w:8}).apples(2); B.cp(-3);                                                                  // CP3
+    // ---- D: the escape (north): stepping stones under shards, a jelly over the gap, crabs
+    B.turn('N',{gap:2.2,size:8});
+    B.plat(8,{kind:'crystal',w:6}).apples(2); drop(-4,1.4,{period:3});
+    B.plat(4,{gap:2.6,dy:.4,kind:'stone',w:4,off:-1.4}).apples(1);
+    B.plat(4,{gap:2.6,dy:.4,kind:'stone',w:4,off:1.4});
+    B.bat(1.4,2.4,{model:'jelly',wait:true});
+    B.plat(14,{gap:2.6,dy:.4,kind:'crystal',w:7}); drop(-11,1.4,{period:3,phase:.4}); drop(-6.5,-1.4,{period:3,phase:1.5}); B.walker(-4,-1,{model:'crab',spd:1.5}); B.apples(3);
+    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:8}).apples(2); B.cp(-3);                                                            // CP4
+    // ---- E: out of the cave over the last collapsing bridge
+    B.plat(6,{gap:2.4,kind:'ledge',w:5}); drop(-3,0,{period:2.8,look:'rock'});
+    B.bridge(22,{gap:.4,gaps:[5,6,12,17,18],speed:6,delay:.6}); B.apples(4);
+    B.plat(14,{gap:.4,kind:'pad',w:10}).apples(5); B.goal(-6);
   },
 });
 
 /* ---- 6x_frost.js ---- */
 // World 6 — Frost Peaks
-// 6-1 Snowstep Cliffs — signature: SLIPPERY ICE + snowballs rolling down. intro: a flat ice sheet / develop: ice ledges with short
-// run-ups, penguins sliding / twist: snowballs on ice / conclude: the hut on the ridge.
-LVX.level('6-1',{name:'6-1 Snowstep Cliffs',sub:'Slide, slip and stomp',theme:'frost',sky:['#a8d8ff','#f0f8ff'],fog:0xdce8f4,fogN:70,fogF:210,amb:.82},{
-  theme:'frost', mood:{hor:0xfff0d8,sun:0xffe0b0,tint:0xfff0e0,light:1.05}, hint:'6-1 Snowstep Cliffs — ice is slippery: start your jumps early and land in the middle!',
+// 6-1 Snowstep Cliffs — signature: SLIPPERY ICE + WIND GUSTS on narrow cliff ledges.
+// Shape: a side-scroller climbing EAST along the cliff face (rising all the way), with short north steps up the rock.
+// intro: an ice sheet, a gust on safe ground, one gust over a short gap / develop: ice ledges with head winds over the gaps,
+// a side gust on a north step / twist: a long ice sheet where the gust slides you back, gusts over ice-to-ice jumps /
+// conclude: the wind drops on the ridge, the hut.
+LVX.level('6-1',{name:'6-1 Snowstep Cliffs',sub:'Ice underfoot, wind in your face',theme:'frost',sky:['#a8d8ff','#f0f8ff'],fog:0xdce8f4,fogN:70,fogF:210,amb:.82},{
+  theme:'frost', mood:{hor:0xfff0d8,sun:0xffe0b0,tint:0xfff0e0,light:1.05}, hint:'6-1 Snowstep Cliffs — ice is slippery and the wind gusts: jump between the gusts!',
   build(B){
-    B.start(0,0,-2,'N',{w:6});
-    B.plat(12,{kind:'pad',w:8}).apples(4);
-    B.plat(12,{gap:2.2,kind:'ice',slick:true,w:6}).apples(4);
-    B.plat(5,{gap:2.4,dy:.6,kind:'ledge',w:5});
-    B.plat(10,{gap:2.4,dy:.6,kind:'pad',w:8}); B.walker(-8,-2,{model:'penguin',spd:2.6}); B.cp(-3);                         // CP1
-    B.turn('E',{gap:2.2,dy:.4,size:8});
-    B.plat(6,{kind:'ice',slick:true,w:5}).apples(2);
-    B.plat(5,{gap:2.6,dy:.6,kind:'ice',slick:true,w:4});
+    const W={kind:'wind',color:0xffffff};
+    // ---- A: onto the cliff (east): first ice, first gust
+    B.start(0,0,-2,'E',{w:5});
+    B.plat(12,{kind:'pad',w:7}).apples(4);
+    B.plat(10,{gap:2.2,dy:.6,kind:'ice',slick:true,w:4}).apples(3);
+    B.plat(9,{gap:2.4,dy:.8,kind:'ledge',w:4}); B.push(-4.5,Object.assign({head:true,force:7},W)); B.apples(2);       // a gust on safe ground
+    B.push(1.2,Object.assign({gap:true,head:true,force:9,phase:1},W));                                                  // ... then over a gap
+    B.plat(12,{gap:2.4,dy:.6,kind:'pad',w:7}); B.walker(-8,-5,{model:'penguin',spd:2.4}); B.cp(-2.5);                  // CP1
+    // ---- B: a north step (side gust), then ice ledges with head winds over every gap
+    B.turn('N',{gap:2.2,dy:.6,size:7});
+    B.push(1.2,Object.assign({gap:true,toward:1,force:7.5,phase:.6},W));
+    B.plat(5,{gap:2.4,dy:.8,kind:'ledge',w:4}).apples(2);
+    B.turn('E',{gap:2.4,dy:.8,size:7});
+    B.plat(5,{gap:2.4,dy:.6,kind:'ice',slick:true,w:4}).apples(2);
+    B.push(1.3,Object.assign({gap:true,head:true,force:9,phase:0},W));
     B.plat(5,{gap:2.6,dy:.6,kind:'ice',slick:true,w:4}).apples(2);
-    B.plat(16,{gap:2.6,dy:.4,kind:'pad',w:5}); B.roller(-15,-1,{look:'snow',r:.85,period:3.4}); B.apples(4);
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:7}).crate('mystery',-4,{off:-2}); B.cp(-3);                                        // CP2
-    B.turn('N',{gap:2.2,size:7});
-    B.plat(14,{kind:'ice',slick:true,w:6}); B.roller(-13,-1,{look:'snow',r:.8,period:3,phase:.8}); B.apples(3);
-    B.plat(5,{gap:2.6,dy:.6,kind:'ledge',w:5}); B.diver(-2.5,{model:'owl'});
-    B.plat(6,{gap:2.6,dy:.6,kind:'ice',slick:true,w:5});
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:8}); B.walker(-7,-2,{model:'penguin',spd:2.8}); B.cp(-3);                           // CP3
+    B.push(1.3,Object.assign({gap:true,head:true,force:9,phase:1.6},W));
+    B.plat(8,{gap:2.6,dy:.6,kind:'ledge',w:4}); B.diver(-3.5,{model:'owl'});
+    B.plat(10,{gap:2.6,dy:.6,kind:'pad',w:7}).apples(2).crate('mystery',-6,{off:-2}); B.cp(-2.5);                      // CP2
+    // ---- C (twist): a long ice sheet where the gust slides you back, then gusts between ice ledges
+    B.turn('N',{gap:2.2,dy:.6,size:7});
+    B.push(1.2,Object.assign({gap:true,toward:-1,force:7.5,phase:2},W));
+    B.plat(5,{gap:2.4,dy:.8,kind:'ice',slick:true,w:4});
+    B.turn('E',{gap:2.4,dy:.6,size:7});
+    B.plat(15,{gap:2.2,kind:'ice',slick:true,w:5}); B.push(-8,Object.assign({head:true,force:8,phase:.4},W)); B.apples(4);
+    B.push(1.3,Object.assign({gap:true,head:true,force:9.5,phase:2.2},W));
+    B.plat(4,{gap:2.6,dy:.6,kind:'ice',slick:true,w:4});
+    B.plat(6,{gap:2.6,dy:.6,kind:'ledge',w:4}); B.bat(1.4,2.4,{model:'owl',wait:true});
+    B.plat(12,{gap:2.6,dy:.6,kind:'pad',w:7}); B.walker(-8,-5,{model:'penguin',spd:2.6}); B.cp(-2.5);                  // CP3
+    // optional: an icy shelf behind the pad with the golden apple (double jump)
     B.branch(B=>{ B.plat(4,{gap:-11,dy:3.2,kind:'ice',slick:true,w:3,off:-6,apples:false}); B.relic(-2,{off:-6}); });
-    B.turn('W',{gap:2.2,size:7});
-    B.plat(5,{kind:'ice',slick:true,w:4});
-    B.mover(4,{gap:2.6,amp:2.4,spd:1.0,w:4,glow:0x9ae8ff});
-    B.plat(14,{gap:2.6,dy:.4,kind:'pad',w:5}); B.roller(-13,-1,{look:'snow',r:.85,period:3.2}); B.apples(3);
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                           // CP4
-    B.turn('N',{gap:2.2,size:7});
-    B.plat(8,{kind:'ice',slick:true,w:5}).apples(2);
-    B.plat(5,{gap:2.6,dy:.6,kind:'ice',slick:true,w:4});
-    B.plat(14,{gap:2.6,dy:.4,kind:'pad',w:10}).apples(6); B.goal(-6);
+    // ---- D: the last climb to the ridge: a gusty north step, two ice hops, the hut
+    B.turn('N',{gap:2.2,dy:.6,size:7});
+    B.push(1.2,Object.assign({gap:true,toward:1,force:8,phase:1.2},W));
+    B.plat(6,{gap:2.4,dy:.8,kind:'ledge',w:4}).apples(2);
+    B.turn('E',{gap:2.4,dy:.6,size:7}); B.cp(-2);                                                                        // CP4
+    B.plat(5,{gap:2.4,dy:.6,kind:'ice',slick:true,w:4}).apples(2);
+    B.push(1.3,Object.assign({gap:true,head:true,force:9.5,phase:.8},W));
+    B.plat(5,{gap:2.6,dy:.6,kind:'ice',slick:true,w:4}).apples(2);
+    B.plat(14,{gap:2.6,dy:.6,kind:'pad',w:10}).apples(5); B.goal(-6);
   },
 });
 
-// 6-2 Frozen Falls — signature: ICICLES falling from the frozen waterfall + SLUSH pads that sink. intro: one icicle / develop: slush
-// steps, icicles over the walk / twist: lifts frozen in the falls with icicles above / conclude: the ice cave.
-LVX.level('6-2',{name:'6-2 Frozen Falls',sub:'Mind the icicles',theme:'frost',sky:['#8ac0e8','#e0f0ff'],fog:0xc8dcef,fogN:60,fogF:200,amb:.78},{
-  theme:'frost', hint:'6-2 Frozen Falls — icicles fall where the shadow grows. Slush sinks if you stand still!',
+// 6-2 Frozen Falls — signature: RETRACTING ICE LEDGES that slide in and out of the frozen waterfall (icicles as the secondary).
+// Shape: a VERTICAL climb beside the falls: short east/west legs that each gain ~4 m, north steps between them (≈ 38 m up).
+// intro: one ledge that slides out / develop: pairs (jump when the next one slides out) with icicles over the rests /
+// twist: a three-ledge rippling staircase + a ledge sliding in from the side on a north step / conclude: the summit ice cave.
+LVX.level('6-2',{name:'6-2 Frozen Falls',sub:'Climb the ledges of the frozen falls',theme:'frost',sky:['#8ac0e8','#e0f0ff'],fog:0xc8dcef,fogN:60,fogF:200,amb:.78},{
+  theme:'frost', hint:'6-2 Frozen Falls — ice ledges slide in and out of the falls: jump when the next one slides out!',
   build(B){
-    B.start(0,0,-2,'E',{w:6});
-    B.plat(14,{kind:'pad',w:7}); B.dropper(-6,{look:'icicle',period:3.4}); B.apples(4);
-    B.sink(3,{gap:2.2,w:3.2,look:'sand',color:0xe8f2fa,hold:1.5});
-    B.sink(3,{gap:2.2,w:3.2,look:'sand',color:0xe8f2fa,hold:1.5});
-    B.plat(10,{gap:2.2,dy:.4,kind:'pad',w:7}); B.walker(-8,-2,{model:'penguin',spd:2.4}); B.cp(-3);                         // CP1
-    B.plat(14,{gap:2.6,kind:'ledge',w:5}); B.dropper(-10,{look:'icicle',period:3.2}); B.dropper(-5,{look:'icicle',period:3.2,phase:1.6}); B.apples(3);
-    B.lift(3,{gap:2.4,rise:3.6,spd:1.2,glow:0x9ae8ff});
-    B.plat(6,{gap:2.4,dy:.2,kind:'ledge',w:5}).apples(2);
-    B.sink(3,{gap:2.4,w:3.2,look:'sand',color:0xe8f2fa});
-    B.plat(10,{gap:2.4,dy:.4,kind:'pad',w:7}).crate('mystery',-5,{off:-2}); B.cp(-3);                                       // CP2
-    B.turn('N',{gap:2.2,size:7});
-    B.retract(3,{gap:2.4,phase:0,glow:0x9ae8ff});
-    B.retract(3,{gap:2.4,dy:.4,phase:1.8,glow:0x9ae8ff});
-    B.plat(10,{gap:2.4,dy:.4,kind:'ledge',w:5}); B.dropper(-5,{look:'icicle',period:3}); B.apples(2);
-    B.lift(3,{gap:2.4,rise:3.4,spd:1.3,glow:0x9ae8ff});
-    B.plat(9,{gap:2.4,dy:.2,kind:'pad',w:8}); B.walker(-7,-2,{model:'penguin',spd:2.6}); B.cp(-3);                           // CP3
-    B.branch(B=>{ B.plat(4,{gap:-11,dy:3.2,kind:'ice',slick:true,w:3,off:-6,apples:false}); B.relic(-2,{off:-6}); });
-    B.turn('E',{gap:2.2,size:7});
-    B.sink(3,{gap:2.4,w:3.2,look:'sand',color:0xe8f2fa});
-    B.sink(3,{gap:2.4,dy:.4,w:3.2,look:'sand',color:0xe8f2fa});
-    B.plat(14,{gap:2.4,dy:.4,kind:'ledge',w:5}); B.dropper(-11,{look:'icicle',period:3}); B.dropper(-7,{look:'icicle',period:3,phase:1}); B.dropper(-3,{look:'icicle',period:3,phase:2}); B.apples(3);
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                           // CP4
-    B.plat(6,{gap:2.6,kind:'ice',slick:true,w:5}); B.bat(1.4,2.4,{model:'wisp'});
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                           // CP5
-    // ---- E: north up the frozen falls: a lift, an icicle walk, a last slush step
-    B.turn('N',{gap:2.2,size:7});
-    B.lift(3,{gap:2.4,rise:3.6,spd:1.2,glow:0x9ae8ff});
-    B.plat(12,{gap:2.4,dy:.2,kind:'ledge',w:5}); B.dropper(-9,{look:'icicle',period:2.8}); B.dropper(-4,{look:'icicle',period:2.8,phase:1.4}); B.apples(3);
-    B.sink(3,{gap:2.4,w:3.2,look:'sand',color:0xe8f2fa,hold:1.2});
-    B.plat(14,{gap:2.4,dy:.4,kind:'pad',w:10}).apples(6); B.goal(-6);
-  },
-});
-
-// 6-3 Avalanche Ridge — signature: the AVALANCHE: big snowballs down the slopes + a snow bridge that collapses.
-// intro: a single big snowball on a wide slope / develop: snowballs in pairs, springs / twist: snowballs on ice /
-// conclude: the bridge off the ridge.
-LVX.level('6-3',{name:'6-3 Avalanche Ridge',sub:'Run before the mountain does',theme:'frost',sky:['#9ac8f0','#ffffff'],fog:0xe0ecf8,fogN:60,fogF:210,amb:.84},{
-  theme:'frost', mood:{top:0x8a9ab0,hor:0xd8e0ea,fog:0xc8d2de,light:.8,tint:0xe0e8ff}, hint:'6-3 Avalanche Ridge — jump the snowballs, or spin to smash them!',
-  build(B){
+    const G={glow:0x9ae8ff};
+    const R=(dy,ph,o)=>B.retract(3,Object.assign({gap:2.4,dy,phase:ph},G,o||{}));
+    // ---- A: the foot of the falls, the first sliding ledge (east)
     B.start(0,0,-2,'N',{w:6});
-    B.plat(18,{kind:'pad',w:7}); B.roller(-16,-1,{look:'snow',r:1.1,period:3.6,spd:6.5}); B.apples(5);
-    B.plat(5,{gap:2.6,dy:.6,kind:'ledge',w:5}).apples(2);
-    B.plat(10,{gap:2.6,dy:.6,kind:'pad',w:8}); B.walker(-8,-2,{model:'penguin',spd:2.6}); B.cp(-3);                         // CP1
-    B.turn('E',{gap:2.2,dy:.4,size:8});
-    B.plat(16,{kind:'pad',w:5}); B.roller(-15,-1,{look:'snow',r:.9,period:3}); B.roller(-15,-1,{look:'snow',r:.9,period:3,phase:1.5}); B.apples(4);
-    B.plat(7,{gap:2.6,dy:.6,kind:'ledge',w:5}); B.spring(-2,{pow:19});
-    B.plat(10,{gap:1,dy:4.4,kind:'pad',w:7}).crate('mystery',-5,{off:-2}); B.cp(-3);                                        // CP2
-    B.turn('N',{gap:2.2,size:7});
-    B.plat(16,{kind:'ice',slick:true,w:6}); B.roller(-15,-1,{look:'snow',r:1,period:3.4}); B.apples(3);
-    B.plat(5,{gap:2.6,dy:.6,kind:'ledge',w:5}); B.diver(-2.5,{model:'owl'});
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:8}); B.walker(-7,-2,{model:'penguin',spd:2.8}); B.cp(-3);                           // CP3
+    B.plat(10,{kind:'pad',w:8}).apples(3);
+    B.turn('E',{gap:2.2,dy:.8,size:7});
+    B.plat(5,{gap:2.2,dy:1,kind:'ledge',w:4}).apples(2);
+    R(1.2,0);
+    B.plat(7,{gap:2.4,dy:1.2,kind:'ledge',w:4}); B.dropper(-3.5,{look:'icicle',period:3.4}); B.apples(2);
+    B.turn('N',{gap:2.2,dy:1,size:7}); B.walker(-6,-3.2,{model:'penguin',spd:2.2}); B.cp(-1.4);                         // CP1
+    // ---- B: back west: a pair of sliding ledges
+    B.plat(5,{gap:2.4,dy:1.2,kind:'ledge',w:5}).apples(2);
+    B.turn('W',{gap:2.4,dy:1,size:7});
+    R(1.2,0); R(1.2,2.6);
+    B.plat(7,{gap:2.4,dy:1.2,kind:'ledge',w:4}); B.dropper(-3.5,{look:'icicle',period:3.2}); B.apples(2);
+    B.turn('N',{gap:2.2,dy:1,size:7}).crate('mystery',-2,{off:2}); B.cp(-1.4);                                        // CP2
+    // ---- C: east again: a pair, icicles over the rest ledge, a lift frozen in the falls
+    B.plat(5,{gap:2.4,dy:1.2,kind:'ledge',w:5}); B.bat(1.4,2.4,{model:'owl',wait:true});
+    B.turn('E',{gap:2.4,dy:1,size:7});
+    R(1.2,1); R(1.2,3.6);
+    B.plat(9,{gap:2.4,dy:1.2,kind:'ledge',w:4}); B.dropper(-6,{look:'icicle',period:3}); B.dropper(-2.5,{look:'icicle',period:3,phase:1.5}); B.apples(3);
+    B.lift(3,{gap:2.4,rise:3.4,spd:1.2,glow:0x9ae8ff});
+    B.plat(9,{gap:2.4,dy:.2,kind:'pad',w:7}); B.walker(-7.5,-4.6,{model:'penguin',spd:2.4}); B.cp(-1.8);               // CP3
+    B.branch(B=>{ B.plat(4,{gap:-10,dy:3.2,kind:'ice',slick:true,w:3,off:-6,apples:false}); B.relic(-2,{off:-6}); });
+    // ---- D (twist): north step with a ledge sliding in from the side, then a three-ledge rippling staircase west
+    B.turn('N',{gap:2.2,dy:1,size:7});
+    B.retract(3,{gap:2.4,dy:1.2,phase:0,w:4,from:'E',glow:0x9ae8ff});
+    B.plat(5,{gap:2.4,dy:1.2,kind:'ledge',w:5}).apples(2);
+    B.turn('W',{gap:2.4,dy:1,size:7});
+    R(1.2,.5); R(1.2,3.1); R(1.2,1.7);
+    B.plat(8,{gap:2.4,dy:1.2,kind:'ledge',w:4}); B.dropper(-4,{look:'icicle',period:3.2}); B.apples(2);
+    B.turn('N',{gap:2.2,dy:1,size:7}); B.cp(-1.4);                                                                      // CP4
+    // ---- E: the summit: a last pair east, icicles, the ice cave
+    B.plat(5,{gap:2.4,dy:1.2,kind:'ledge',w:5}).apples(2);
+    B.turn('E',{gap:2.4,dy:1,size:7});
+    R(1.2,2); R(1.2,.6);
+    B.plat(6,{gap:2.4,dy:1.2,kind:'ledge',w:4}); B.dropper(-3,{look:'icicle',period:2.8}); B.apples(2);
+    B.plat(14,{gap:2.4,dy:.6,kind:'pad',w:10}).apples(5); B.goal(-6);
+  },
+});
+
+// 6-3 Avalanche Ridge — signature: SNOWBALLS rolling down the ridge at you: jump the small ones, sidestep the big ones.
+// Shape: a long run UP the ridge seen from behind (north), wide lanes so you can dodge sideways, one short jog east, the summit.
+// intro: one snowball on a wide slope / develop: two lines of snowballs out of step, a spring up a cliff band / twist: a giant
+// snowball you must sidestep while small ones come down the middle / conclude: a short snow bridge onto the summit.
+LVX.level('6-3',{name:'6-3 Avalanche Ridge',sub:'Run before the mountain does',theme:'frost',sky:['#9ac8f0','#ffffff'],fog:0xe0ecf8,fogN:60,fogF:210,amb:.84},{
+  theme:'frost', mood:{top:0x8a9ab0,hor:0xd8e0ea,fog:0xc8d2de,light:.8,tint:0xe0e8ff}, hint:'6-3 Avalanche Ridge — jump the snowballs or spin to smash them. Step aside from the giant ones!',
+  build(B){
+    const S=(a,b,lat,o)=>{ const l=B.c.lat; B.c.lat=lat; B.roller(a,b,Object.assign({look:'snow'},o)); B.c.lat=l; };
+    // ---- A: the foot of the ridge: a single snowball on a wide slope
+    B.start(0,0,-2,'N',{w:9});
+    B.plat(20,{kind:'pad',w:9}); S(-18,-1,0,{r:1,period:3.8,spd:6}); B.apples(4);
+    B.plat(7,{gap:2.4,dy:1,kind:'ledge',w:8}).apples(2);
+    B.plat(12,{gap:2.4,dy:1,kind:'pad',w:9}); B.walker(-8,-5,{model:'penguin',spd:2.4}); B.cp(-2.5);                     // CP1
+    // ---- B: two lines of snowballs out of step, then a spring up a cliff band
+    B.plat(22,{gap:2.4,dy:1,kind:'ledge',w:9}); S(-21,-1,-2.4,{r:.9,period:3.4}); S(-21,-1,2.4,{r:.9,period:3.4,phase:1.7}); B.apples(4);
+    B.plat(8,{gap:2.4,dy:.8,kind:'ledge',w:7}); B.spring(-2,{pow:19});
+    B.plat(12,{gap:1,dy:4.4,kind:'pad',w:9}).crate('mystery',-6,{off:-3}); B.diver(-9,{model:'owl'}); B.cp(-2.5);          // CP2
+    // ---- C: a short jog east along the ridge crest, snowballs rolling across from the side slope
+    B.turn('E',{gap:2.2,dy:.6,size:9});
+    B.plat(14,{kind:'ledge',w:6}); S(-13,-1,0,{r:.85,period:3.2,spd:6.5}); B.apples(3);
+    B.turn('N',{gap:2.4,dy:.8,size:9}); B.walker(-6.5,-3.2,{model:'penguin',spd:2.6}); B.cp(-1.4);                       // CP3
     B.branch(B=>{ B.c.lat=-2.8; B.spring(-6.5,{pow:19}); B.plat(3,{gap:-8,dy:4.6,kind:'ledge',w:3,off:-7,apples:false}); B.relic(-1.5,{off:-7}); });
-    B.turn('W',{gap:2.2,size:7});
-    B.plat(16,{kind:'pad',w:5}); B.roller(-15,-1,{look:'snow',r:1.1,period:3.2,spd:7}); B.apples(4);
-    B.plat(6,{gap:2.6,dy:.6,kind:'ice',slick:true,w:5});
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                           // CP4
-    B.turn('N',{gap:2.2,size:7});
-    B.plat(4,{kind:'ledge',w:5});
-    B.bridge(30,{gap:.4,gaps:[7,8,16,23],speed:5.8,delay:.7}); B.apples(5);
-    B.plat(14,{gap:.6,kind:'pad',w:10}).apples(6); B.goal(-6);
+    // ---- C2: the boulder field: three lines of snowballs out of step, an owl over a narrow ledge, a spring up the next band
+    B.plat(24,{gap:2.4,dy:1,kind:'ledge',w:10}); S(-23,-1,-3.2,{r:.8,period:3.6}); S(-23,-1,0,{r:.8,period:4.6,phase:1.2}); S(-23,-1,3.2,{r:.8,period:3.6,phase:2.4}); B.apples(4);
+    B.plat(5,{gap:2.6,dy:.6,kind:'ledge',w:5}); B.diver(-2.5,{model:'owl'});
+    B.plat(8,{gap:2.6,dy:.6,kind:'ledge',w:7}); B.spring(-2,{pow:19});
+    B.plat(12,{gap:1,dy:4.4,kind:'pad',w:9}).apples(3); B.cp(-2.5);            // CP4
+    // ---- D (twist): the avalanche gully: a giant snowball down the east side, small ones down the middle and the west
+    B.plat(24,{gap:2.4,dy:1,kind:'ledge',w:10}); S(-23,-1,2.7,{r:1.8,period:4,spd:5.5}); S(-23,-1,0,{r:.85,period:3,phase:1.2,spd:6.5}); B.apples(4);
+    B.plat(6,{gap:2.4,dy:.8,kind:'ledge',w:7}).apples(2);
+    B.plat(20,{gap:2.4,dy:.8,kind:'ice',slick:true,w:10}); S(-19,-1,-2.7,{r:1.7,period:3.8,spd:5.5,phase:.6}); S(-19,-1,1.2,{r:.85,period:3.2,spd:6.5,phase:2}); B.apples(3);
+    B.plat(12,{gap:2.4,dy:.8,kind:'pad',w:9}).apples(2); B.walker(-8,-5,{model:'penguin',spd:2.8}); B.cp(-2.5);         // CP5
+    // ---- E: the snow bridge onto the summit
+    B.plat(4,{gap:2.4,dy:.6,kind:'ledge',w:6});
+    B.bridge(22,{gap:.4,gaps:[6,7,15],speed:5.8,delay:.7}); B.apples(4);
+    B.plat(14,{gap:.6,kind:'pad',w:10}).apples(5); B.goal(-6);
   },
 });
 
 /* ---- 7x_marsh.js ---- */
 // World 7 — Murk Marsh
-// 7-1 Firefly Bog — signature: a DARK bog lit by lantern posts you switch on (they light the boardwalks) + lily pads.
-LVX.level('7-1',{name:'7-1 Firefly Bog',sub:'Light the lanterns, cross the dark',theme:'marsh',sky:['#1e2a24','#4a5a3a'],fog:0x2a3428,fogN:30,fogF:130,amb:.5},{
-  theme:'marsh', dark:true, hint:'7-1 Firefly Bog — step on the lantern plates to light the boardwalks. Lilies sink!',
+// 7-1 Firefly Bog — signature: the TIDE. The bog floods and drains every 7 s: low boardwalks go under, the high hummocks
+// stay dry. Shape: a long side-scroller east across the bog (two short north bends).
+// intro: one boardwalk between wide hummocks / develop: lily pads (they float, but sink under you) between boardwalks /
+// twist: a tiny islet between two boardwalks (wait there while the water is up), a frog on the far hummock /
+// conclude: a raft and a last long boardwalk to the dry bank.
+LVX.level('7-1',{name:'7-1 Firefly Bog',sub:'Cross when the tide goes out',theme:'marsh',sky:['#1e2a24','#4a5a3a'],fog:0x2a3428,fogN:30,fogF:130,amb:.5},{
+  theme:'marsh', mood:{top:0x16202a,hor:0x5a6a44,sun:0xd8f0a0,fog:0x3a4634,light:.8,tint:0xd8f0b0}, hint:'7-1 Firefly Bog — the bog floods and drains. Wait on the high ground, cross the boardwalks when the water goes out!',
   build(B){
-    const AM=0xffc860;
-    B.start(0,0,-2,'N',{w:6});
-    B.plat(12,{kind:'ground',w:8}).apples(4);
-    B.button(-2,'a',{dur:0,color:AM});
-    B.timed(8,'a',{gap:2.2,w:3.5,glow:AM}); B.apples(3);
-    B.plat(10,{gap:2.2,dy:.4,kind:'pad',w:8}); B.walker(-8,-2,{model:'frog',hop:7,spd:1.6}); B.cp(-3);                       // CP1
-    B.turn('E',{gap:2.2,size:8});
-    B.sink(2.6,{gap:2.2,w:2.6});
-    B.sink(2.6,{gap:2.2,w:2.6});
-    B.plat(6,{gap:2.2,dy:.4,kind:'deck',w:4}); B.button(-2,'b',{dur:0,color:AM});
-    B.timed(4,'b',{gap:2.2,w:3.5,glow:AM});
-    B.timed(4,'b',{gap:1.4,dy:.4,w:3.5,glow:AM}); B.bat(-2,2.4,{model:'bat'});
-    B.plat(10,{gap:2.2,dy:.4,kind:'pad',w:7}).crate('mystery',-5,{off:-2}); B.cp(-3);                                       // CP2
+    B.tideSet({P:7,flood:2.6});
+    const LO={dy:-.8,w:3.6,need:1.4};
+    // ---- A: the first boardwalks (side view, east)
+    B.start(0,1.2,-2,'E',{w:6});
+    B.plat(12,{kind:'ground',w:7}).apples(4);
+    B.tide(9,Object.assign({gap:2.2},LO)); B.apples(3);
+    B.plat(7,{gap:2.2,dy:.8,kind:'ground',w:6}).apples(2);
+    B.tide(10,Object.assign({gap:2.2},LO)); B.apples(3);
+    B.plat(10,{gap:2.2,dy:.8,kind:'pad',w:7}); B.walker(-8,-5,{model:'frog',hop:7,spd:1.4}); B.cp(-2.5);                     // CP1
+    // ---- B: lily pads float on the flood (but sink under you); a bend north
+    B.tide(7,Object.assign({gap:2.2},LO));
+    B.sink(2.6,{gap:2.2,dy:.6,w:2.6,hold:1.6});
+    B.plat(8,{gap:2.2,dy:.2,kind:'ground',w:6}).apples(2); B.bat(1.6,2.4,{model:'bat',wait:true});
     B.turn('N',{gap:2.2,size:7});
-    B.sink(2.6,{gap:2.2,w:2.6,off:-1});
-    B.sink(2.6,{gap:2.2,w:2.6,off:1});
-    B.plat(3,{gap:2.2,kind:'stone',w:3});
-    B.mover(4,{gap:2.4,amp:2.2,spd:1.0,w:3,glow:AM});
-    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:8}); B.walker(-7,-2,{model:'slug',spd:1.6}); B.cp(-3);                              // CP3
-    B.branch(B=>{ B.plat(4,{gap:-11,dy:3.2,kind:'deck',w:3,off:-6,apples:false}); B.relic(-2,{off:-6}); });
-    B.turn('W',{gap:2.2,size:7});
-    B.plat(5,{kind:'deck',w:4}); B.button(-2,'c',{dur:0,color:AM});
-    B.timed(10,'c',{gap:2.2,w:3.5,glow:AM}); B.bat(-5,2.6,{model:'bat',axis:'x',amp:2}); B.apples(3);
-    B.sink(2.6,{gap:2.2,w:2.6});
-    B.plat(9,{gap:2.2,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                           // CP4
+    B.tide(9,Object.assign({gap:2.2},LO,{w:4})); B.apples(3);
+    B.plat(5,{gap:2.2,dy:.8,kind:'stone',w:4});
+    B.turn('E',{gap:2.2,size:8}).crate('mystery',null,{off:2.4}); B.cp(-2);                                                     // CP2
+    // ---- C: the islet (twist): two boardwalks with only a small dry stone between them
+    B.tide(9,Object.assign({gap:2.2},LO)); B.apples(3);
+    B.plat(3.4,{gap:2.2,dy:.8,kind:'stone',w:3.4});
+    B.tide(9,Object.assign({gap:2.2},LO)); B.apples(3);
+    B.sink(2.6,{gap:2.2,dy:.6,w:2.6,hold:1.6});
+    B.plat(10,{gap:2.2,dy:.2,kind:'pad',w:7}); B.walker(-8,-5,{model:'slug',spd:1.4}); B.cp(-2.5);                             // CP3
+    // optional: a high hummock behind the pad with the golden apple
+    B.branch(B=>{ B.plat(3,{gap:-8.5,dy:3.2,kind:'ledge',w:3,off:-5.5,apples:false}); B.relic(-1.5,{off:-5.5}); });
+    // ---- D: north bend over the deep channel: lilies, then the boardwalk
     B.turn('N',{gap:2.2,size:7});
-    B.sink(2.6,{gap:2.2,w:2.6});
-    B.sink(2.6,{gap:2.2,w:2.6,off:1});
-    B.plat(9,{gap:2.2,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                           // CP5
-    // ---- E: east: the last lantern lights boardwalks with a lily between them, a bat, a raft
-    B.turn('E',{gap:2.2,size:7});
-    B.plat(5,{kind:'deck',w:4}); B.button(-2,'d',{dur:0,color:AM});
-    B.timed(4,'d',{gap:2.2,w:3.5,glow:AM});
-    B.sink(2.6,{gap:2.2,dy:.4,w:2.6});
-    B.timed(4,'d',{gap:2.2,dy:.4,w:3.5,glow:AM}); B.bat(-2,2.4,{model:'bat'});
-    B.plat(3,{gap:2.2,kind:'stone',w:3});
-    B.mover(4,{gap:2.4,amp:2.2,spd:1.1,w:3,glow:AM});
-    B.plat(14,{gap:2.4,dy:.4,kind:'ground',w:10}).apples(6); B.goal(-6);
+    B.sink(2.6,{gap:2.2,w:2.6,off:-1,hold:1.6});
+    B.sink(2.6,{gap:2.2,w:2.6,off:1,hold:1.6});
+    B.plat(4,{gap:2.2,kind:'stone',w:4});
+    B.tide(10,Object.assign({gap:2.2},LO,{w:4})); B.apples(3);
+    B.turn('E',{gap:2.2,dy:.8,size:8}); B.cp(-2);                                                                              // CP4
+    // ---- E: the raft and the last long boardwalk to the bank
+    B.plat(4,{kind:'stone',w:4});
+    B.mover(4,{gap:2.4,amp:2.2,spd:1.0,w:3.4,glow:0xc8ff60});
+    B.plat(5,{gap:2.4,kind:'ground',w:5}).apples(2);
+    B.tide(14,Object.assign({gap:2.2},LO,{need:2.1})); B.apples(4);
+    B.plat(14,{gap:2.2,dy:.8,kind:'ground',w:10}).apples(5); B.goal(-6);
   },
 });
 
-// 7-2 Rootmaze Hollow — signature: ROOTS that grow out of the walls (sliding ledges) + toadstools that bounce you.
-LVX.level('7-2',{name:'7-2 Rootmaze Hollow',sub:'The roots move, so do you',theme:'marsh',sky:['#3a4a2a','#7a8a5a'],fog:0x5a6a44,fogN:50,fogF:170,amb:.62},{
-  theme:'marsh', mood:{hor:0x9ab06a,sun:0xe0f0a0,fog:0x5a6a3a,light:.85,tint:0xd8f0a0}, hint:'7-2 Rootmaze Hollow — roots slide in and out of the walls. Toadstools bounce you up!',
+// 7-2 Rootmaze Hollow — signature: a real MAZE. Three junction clearings, each reached by different routes through the roots:
+// junction 1 has three (west: high roots + the golden apple, middle: sliding roots, east: lily pool + rolling logs),
+// junction 2 has two (low: a raft and lilies, high: toadstool bounce + crumbling roots), junction 3 two more (sliding roots / a rolling log). Toadstools are the secondary mechanic.
+// Shape: hub -> fan out -> rejoin, three times -> a side-on climb to the exit.
+// (dev: LVX.alt={'7-2a':'west'|'east','7-2b':'high','7-2c':'logs'} puts that route on the bot path to test it)
+LVX.level('7-2',{name:'7-2 Rootmaze Hollow',sub:'Every path leads somewhere',theme:'marsh',sky:['#3a4a2a','#7a8a5a'],fog:0x5a6a44,fogN:50,fogF:170,amb:.62},{
+  theme:'marsh', mood:{hor:0x9ab06a,sun:0xe0f0a0,fog:0x5a6a3a,light:.85,tint:0xd8f0a0}, hint:'7-2 Rootmaze Hollow — the roots split into different paths. Pick one: they all meet again!',
   build(B){
-    B.start(0,0,-2,'E',{w:6});
-    B.plat(12,{kind:'ground',w:7}).apples(4);
-    B.retract(3,{gap:2.4,phase:0});
-    B.retract(3,{gap:2.4,phase:2});
-    B.plat(8,{gap:2.4,dy:.4,kind:'root',w:5}); B.spring(-2,{pow:19});
-    B.plat(10,{gap:1,dy:4.4,kind:'pad',w:7}); B.walker(-8,-2,{model:'beetle',spd:1.8}); B.cp(-3);                           // CP1
-    B.turn('N',{gap:2.2,size:7});
-    B.retract(3,{gap:2.4,phase:.5});
-    B.retract(3,{gap:2.4,dy:.4,phase:2.5});
-    B.retract(3,{gap:2.4,dy:.4,phase:.5});
-    B.plat(6,{gap:2.4,dy:.4,kind:'root',w:5}); B.bat(1.4,2.4,{model:'puffmoth'});
-    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:8}).crate('mystery',-4,{off:2.5}); B.cp(-3);                                       // CP2
-    B.turn('E',{gap:2.2,size:7});
-    B.plat(8,{kind:'root',w:5}); B.spring(-2,{pow:19});
-    B.plat(6,{gap:1,dy:4.4,kind:'root',w:5}).apples(2);
-    B.mover(4,{gap:2.6,amp:2.4,spd:1.0,w:4});
-    B.retract(3,{gap:2.6,dy:.4,phase:1});
-    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:7}); B.walker(-7,-2,{model:'beetle',armored:true,spd:1.6}); B.cp(-3);              // CP3
-    B.branch(B=>{ B.c.lat=-2.6; B.spring(-6,{pow:19}); B.plat(3,{gap:-7.6,dy:4.6,kind:'root',w:3,off:-6.6,apples:false}); B.relic(-1.5,{off:-6.6}); });
-    B.turn('N',{gap:2.2,size:7});
-    B.plat(10,{kind:'root',w:5}); B.walker(-8,-2,{model:'slug',spd:1.6}); B.apples(2);
+    const ALT=(window.LVX&&LVX.alt)||{}, pickA=ALT['7-2a']||'mid', pickB=ALT['7-2b']||'low', pickC=ALT['7-2c']||'roots';
+    /* wait for a rolling log to finish its run before stepping onto its root (the bot; a player just watches it) */
+    const logWait=()=>{ const H=LVX.HZ.rollers, i=H.length; B.c._nextWait=()=>{ const r=H[i]; if(!r) return true; const life=Math.abs(r.b-r.a)/r.spd, u=LVX.per(LVX.t,r.ph,r.period); return u>life&&u<life+.7; }; };
+    // put the cursor on an exit edge of a clearing
+    const at=(x,z,y,dir)=>{ Object.assign(B.c,{x,z,y,lat:0}); B.dir(dir); };
+    // a clearing at an absolute rect, entered from the south (the route's last jump lands on it)
+    const clearing=(x0,x1,z0,z1,top,o)=>{ at((x0+x1)/2,z1,B.c.y,'N'); B.plat(z1-z0,Object.assign({dy:top-B.c.y,w:x1-x0,kind:'pad',short:true,wpo:{j:1}},o||{})); return B; };
+    // ---- start + the hub clearing
+    B.start(0,0,-2,'N',{w:6});
+    B.plat(10,{kind:'ground',w:7}).apples(3);
+    B.plat(12,{gap:2.2,dy:.4,kind:'pad',w:16,short:true}).apples(3,{off:-5}).crate('mystery',-3,{off:5.5});      // hub: x -8..8, z -14.2..-26.2
+    const HUB={x0:-8,x1:8,cz:-20.2,zN:-26.2,top:.4};
+    const J1={x0:-8,x1:8,z0:-58,z1:-46,top:1.2}, J2={x0:-8,x1:8,z0:-99.4,z1:-87.4,top:2};
+    const J3={x0:-8,x1:8,z0:-140,z1:-128,top:2.8};
+    // ---- junction 1: three routes
+    const R1={
+      // middle: the short way, sliding roots
+      mid(){ at(0,HUB.zN,HUB.top,'N');
+        B.retract(3,{gap:2.4,dy:.4,phase:0});
+        B.retract(3,{gap:2.4,phase:2});
+        B.plat(4,{gap:2.4,kind:'root',w:4}).apples(2); B.bat(1.4,2.8,{model:'puffmoth',wait:true}); },
+      // west: the long way over the high roots (golden apple), a beetle up there
+      west(){ at(HUB.x0,HUB.cz,HUB.top,'W');
+        B.plat(4,{gap:2.2,kind:'root',w:4}).apples(2);
+        B.turn('N',{gap:2.2,size:6});
+        B.plat(8,{kind:'root',w:4}); B.spring(-1.5,{pow:19});
+        B.plat(14.6,{gap:1,dy:4.4,kind:'root',w:4}).apples(3); B.walker(-6,-1.5,{model:'beetle',spd:1.6}); B.relic(-10);
+        B.turn('E',{gap:2.2,dy:-3.6,size:6});
+        B.plat(3.6,{gap:2.4,kind:'root',w:4}); },
+      // east: the lily pool and a rolling log
+      east(){ at(HUB.x1,HUB.cz,HUB.top,'E');
+        B.plat(4,{gap:2.2,kind:'root',w:4}).apples(2);
+        B.turn('N',{gap:2.2,size:6});
+        B.sink(2.8,{gap:2.2,w:2.8});
+        B.sink(2.8,{gap:2.2,w:2.8,off:1});
+        B.plat(3,{gap:2.2,kind:'root',w:4});
+        logWait(); B.plat(6.2,{gap:2.2,kind:'root',w:4}).apples(2); B.roller(-5.6,-.8,{period:3.4,spd:5,look:'log'});
+        B.turn('W',{gap:2.2,dy:.8,size:6});
+        B.plat(3.6,{gap:2.4,kind:'root',w:4}); },
+    };
+    Object.keys(R1).forEach(k=>{ if(k!==pickA) B.branch(()=>R1[k]()); }); R1[pickA]();
+    clearing(J1.x0,J1.x1,J1.z0,J1.z1,J1.top); B.c.lat=-5; B.walker(-6,-1.5,{model:'slug',spd:1.2}); B.c.lat=0; B.cp(-10.7);                            // CP1 (junction 1)
+    // ---- junction 2: two routes
+    const R2={
+      // low: a raft and a lily
+      low(){ at(3,J1.z0,J1.top,'N');
+        B.plat(6,{gap:2.4,kind:'root',w:4}).apples(2);
+        B.mover(4,{gap:2.4,amp:2.2,spd:1.0,w:3.5,glow:0xc8ff60});
+        B.plat(5,{gap:2.4,dy:.4,kind:'root',w:4}).apples(2); B.bat(1.4,2.4,{model:'bat',wait:true});
+        B.sink(2.8,{gap:2.2,w:2.8}); },
+      // high: a toadstool up to the canopy roots, crumbling roots, drop down to the clearing
+      high(){ at(-5,J1.z0,J1.top,'N');
+        B.plat(6,{gap:2.2,kind:'root',w:4}); B.spring(-1.5,{pow:19});
+        B.plat(8,{gap:1,dy:4.4,kind:'root',w:4}).apples(3);
+        B.crumble(3,{gap:2.4,w:3.6});
+        B.plat(4,{gap:2.4,kind:'root',w:4}).apples(1); },
+    };
+    Object.keys(R2).forEach(k=>{ if(k!==pickB) B.branch(()=>R2[k]()); }); R2[pickB]();
+    clearing(J2.x0,J2.x1,J2.z0,J2.z1,J2.top).apples(3,{off:-5}); B.cp(-10.7);                                                     // CP2 (junction 2)
+    // ---- junction 3: two routes
+    const R3={
+      // roots: sliding roots
+      roots(){ at(3,J2.z0,J2.top,'N');
+        B.plat(5,{gap:2.4,kind:'root',w:4}).apples(2);
+        B.retract(3,{gap:2.4,phase:0});
+        B.retract(3,{gap:2.4,dy:.4,phase:2});
+        B.plat(6,{gap:2.4,dy:.4,kind:'root',w:4}).apples(2); },
+      // logs: a rolling log down a long root, then two lilies
+      logs(){ at(-5,J2.z0,J2.top,'N');
+        logWait(); B.plat(10,{gap:2.2,kind:'root',w:4}).apples(3); B.roller(-9,-1,{period:3.4,spd:5,look:'log'});
+        B.sink(2.8,{gap:2.2,dy:.4,w:2.8});
+        B.sink(2.8,{gap:2.2,w:2.8});
+        B.plat(3.4,{gap:2.2,dy:.4,kind:'root',w:4}); },
+    };
+    Object.keys(R3).forEach(k=>{ if(k!==pickC) B.branch(()=>R3[k]()); }); R3[pickC]();
+    clearing(J3.x0,J3.x1,J3.z0,J3.z1,J3.top); B.c.lat=-5; B.walker(-6,-1.5,{model:'slug',spd:1.2}); B.c.lat=0; B.cp(-10.7);                            // CP3 (junction 3)
+    // ---- the way out: east and up (side view), toadstools and sliding roots
+    at(J3.x1,(J3.z0+J3.z1)/2-1,J3.top,'E');
+    B.plat(6,{gap:2.4,kind:'root',w:4}).apples(2); B.spring(-1.5,{pow:19});
+    B.plat(10,{gap:1,dy:4.4,kind:'root',w:5}).apples(3); B.cp(-3);
     B.retract(3,{gap:2.4,phase:0});
     B.retract(3,{gap:2.4,dy:.4,phase:2});
-    B.plat(7,{gap:2.4,dy:.4,kind:'root',w:5}); B.spring(-2,{pow:19});
-    B.plat(9,{gap:1,dy:4.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                            // CP4
-    B.turn('W',{gap:2.2,size:7});
-    B.retract(3,{gap:2.4,phase:.6});
-    B.plat(14,{gap:2.4,dy:.4,kind:'ground',w:10}).apples(6); B.goal(-6);
+    B.plat(6,{gap:2.4,dy:.4,kind:'root',w:4}); B.spring(-1.5,{pow:19});
+    B.plat(14,{gap:1,dy:4.4,kind:'ground',w:10}).apples(5); B.goal(-6);
   },
 });
 
-// 7-3 Croaker Swamp — signature: GAS VENTS that pop you high + hopping frogs, over sinking mud.
-LVX.level('7-3',{name:'7-3 Croaker Swamp',sub:'Pop, hop and don\'t sink',theme:'marsh',sky:['#4a5a3a','#a0a870'],fog:0x6a7a4a,fogN:50,fogF:170,amb:.64},{
-  theme:'marsh', hint:'7-3 Croaker Swamp — swamp gas launches you when it bubbles. Mud sinks under you!',
+// 7-3 Croaker Chase — signature: ENEMY GATES. Frog clearings on wide pads: the gate on the far side only opens once every
+// frog there is beaten (stomp them or spin into them). Swamp-gas geysers lift you between clearings.
+// Shape: a behind-camera run north from clearing to clearing (short links). No chase.
+// intro: one slow frog / develop: two frogs, a gas pop up / twist: two quicker frogs, then sinking mud /
+// conclude: the Croaker court: three fast frogs, then the bank.
+LVX.level('7-3',{name:'7-3 Croaker Chase',sub:'Beat the frogs to open the way',theme:'marsh',sky:['#4a5a3a','#a0a870'],fog:0x6a7a4a,fogN:50,fogF:170,amb:.64},{
+  theme:'marsh', hint:'7-3 Croaker Chase — the gates only open when every frog in the clearing is beaten. Stomp or spin them!',
   build(B){
+    const GAS=0xc8ff80;
+    /* wait for a rolling log to finish its run before stepping onto its root (the bot; a player just watches it) */
+    const logWait=()=>{ const H=LVX.HZ.rollers, i=H.length; B.c._nextWait=()=>{ const r=H[i]; if(!r) return true; const life=Math.abs(r.b-r.a)/r.spd, u=LVX.per(LVX.t,r.ph,r.period); return u>life&&u<life+.7; }; };
+    const frog=(a,b,lat,o)=>{ const l=B.c.lat; B.c.lat=lat; B.walker(a,b,Object.assign({model:'frog',hop:7,spd:1.4},o||{})); B.c.lat=l; };
+    // ---- A: the first clearing (one slow frog)
     B.start(0,0,-2,'N',{w:6});
-    B.plat(12,{kind:'ground',w:8}).apples(4); B.walker(-6,-2,{model:'frog',hop:8,spd:1.8});
-    B.plat(8,{gap:2.2,kind:'pad',w:6}); B.geyser(-2.6,{period:3,pow:19,color:0xc8ff80});
-    B.plat(8,{gap:1.2,dy:4.4,kind:'pad',w:7}).apples(3); B.cp(-3);                                                          // CP1
-    B.turn('E',{gap:2.2,size:8});
-    B.sink(3,{gap:2.2,w:3.2,look:'sand',color:0x5a4a2a});
-    B.sink(3,{gap:2.2,w:3.2,look:'sand',color:0x5a4a2a});
-    B.plat(10,{gap:2.2,dy:.4,kind:'root',w:5}); B.walker(-8,-2,{model:'frog',hop:8,spd:2}); B.apples(3);
-    B.plat(8,{gap:2.6,dy:.4,kind:'pad',w:6}); B.geyser(-2.6,{period:2.8,pow:19,color:0xc8ff80});
-    B.plat(9,{gap:1.2,dy:4.4,kind:'pad',w:7}).crate('mystery',-5,{off:-2}); B.cp(-3);                                       // CP2
-    B.turn('N',{gap:2.2,size:7});
-    B.sink(2.6,{gap:2.2,w:2.6});
-    B.sink(2.6,{gap:2.2,w:2.6,off:1});
-    B.plat(10,{gap:2.2,dy:.4,kind:'root',w:5}); B.walker(-8,-2,{model:'frog',hop:8,spd:2}); B.shooter(-3,{model:'jelly',h:1.8,period:3.4});
-    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:8}); B.cp(-3);                                                                      // CP3
-    B.branch(B=>{ B.plat(4,{gap:-11,dy:3.2,kind:'root',w:3,off:-6,apples:false}); B.relic(-2,{off:-6}); });
-    B.turn('W',{gap:2.2,size:7});
-    B.plat(8,{kind:'pad',w:6}); B.geyser(-2.6,{period:3,pow:19,color:0xc8ff80});
-    B.plat(6,{gap:1.2,dy:4.4,kind:'root',w:5}).apples(2);
+    B.plat(10,{kind:'ground',w:7}).apples(4);
+    B.plat(14,{gap:2.2,dy:.4,kind:'pad',w:12}).apples(2,{off:-4.5}); frog(-8,-4,0,{spd:1.2}); B.gate(-2.4,{foes:1});
+    // link: lilies and a gas pop up
+    B.sink(2.8,{gap:2.4,w:2.8});
+    B.sink(2.8,{gap:2.2,w:2.8,off:1});
+    B.plat(8,{gap:2.2,kind:'root',w:5}); B.geyser(-2.6,{period:3,pow:19,color:GAS});
+    // ---- B: clearing two (two frogs)
+    B.plat(14,{gap:1.2,dy:4.4,kind:'pad',w:12}); B.cp(-12); frog(-8,-4,-3); frog(-7,-3.5,3,{phase:1}); B.gate(-2.4,{foes:2});   // CP1
+    B.plat(6,{gap:2.4,dy:.4,kind:'root',w:4}).apples(2);
+    B.plat(5,{gap:2.4,dy:.4,kind:'root',w:4}).apples(1); B.walker(-3.5,-1,{model:'slug',spd:1.2});
+    // a small clearing: one more frog
+    B.plat(10,{gap:2.4,dy:.4,kind:'pad',w:10}).apples(2,{off:-3.5}); frog(-6.5,-3.5,0,{spd:1.5}); B.gate(-2.4,{foes:1});
+    // ---- C: clearing three (twist): two hopping frogs and a slug, then mud that sinks under you
+    B.plat(14,{gap:2.4,dy:.4,kind:'pad',w:12}); B.cp(-12); frog(-8.5,-4,-3,{spd:1.6}); frog(-8,-3.5,3,{spd:1.6}); B.walker(-6,-4,{model:'slug',spd:1.2}); B.gate(-2.4,{foes:3});   // CP2
+    B.crate('mystery',-11,{off:-4.5});
     B.sink(3,{gap:2.4,w:3.2,look:'sand',color:0x5a4a2a});
-    B.mover(4,{gap:2.4,amp:2.2,spd:1.0,w:4});
-    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                           // CP4
-    B.turn('N',{gap:2.2,size:7});
-    B.sink(2.6,{gap:2.2,w:2.6});
-    B.plat(8,{gap:2.2,kind:'pad',w:6}); B.geyser(-2.6,{period:2.8,pow:19,color:0xc8ff80});
-    B.plat(9,{gap:1.2,dy:4.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                          // CP5
-    // ---- E: east over the last mud flats: a frog on the roots, two gas pops
-    B.turn('E',{gap:2.2,size:7});
-    B.sink(3,{gap:2.2,w:3.2,look:'sand',color:0x5a4a2a});
-    B.plat(10,{gap:2.2,dy:.4,kind:'root',w:5}); B.walker(-8,-2,{model:'frog',hop:8,spd:2.2}); B.apples(3);
-    B.plat(8,{gap:2.6,dy:.4,kind:'pad',w:6}); B.geyser(-2.6,{period:2.6,pow:19,color:0xc8ff80});
-    B.plat(6,{gap:1.2,dy:4.4,kind:'root',w:5}); B.bat(1.4,2.4,{model:'bat'});
-    B.plat(14,{gap:2.6,dy:.4,kind:'ground',w:10}).apples(6); B.goal(-6);
+    B.sink(3,{gap:2.2,w:3.2,look:'sand',color:0x5a4a2a,off:1});
+    B.plat(8,{gap:2.2,kind:'root',w:5}); B.geyser(-2.6,{period:2.8,pow:19,color:GAS});
+    B.plat(6,{gap:1.2,dy:4.4,kind:'root',w:5}).apples(2); B.cp(-2);                                                           // CP3
+    // optional: a mossy ledge off to the west with the golden apple
+    B.branch(B=>{ B.plat(3,{gap:-5,dy:2.6,kind:'ledge',w:3,off:-6,apples:false}); B.relic(-1.5,{off:-6}); });
+    B.plat(5,{gap:2.4,dy:.4,kind:'root',w:4}).apples(1);
+    B.sink(2.8,{gap:2.4,w:2.8});
+    B.plat(8,{gap:2.2,kind:'root',w:5}).apples(2); B.walker(-5,-2,{model:'slug',spd:1.4});
+    logWait(); B.plat(10,{gap:2.4,dy:.4,kind:'root',w:5}).apples(2); B.roller(-9,-1,{period:3.4,spd:5,look:'log'});
+    // ---- D: the Croaker court: three fast frogs
+    B.plat(16,{gap:2.4,dy:.4,kind:'pad',w:14}); B.cp(-14); frog(-10,-4,-2.6,{hop:8,spd:1.6}); frog(-9,-3.5,0,{hop:7,spd:1.6}); frog(-10,-4,2.6,{hop:8,spd:1.6}); B.gate(-2.4,{foes:3});   // CP4
+    B.sink(2.8,{gap:2.4,w:2.8});
+    B.plat(8,{gap:2.2,kind:'root',w:5}); B.geyser(-2.6,{period:2.8,pow:19,color:GAS});
+    B.plat(14,{gap:1.2,dy:4.4,kind:'ground',w:10}).apples(5); B.goal(-6);
   },
 });
 
 /* ---- 8x_clock.js ---- */
 // World 8 — Clockwork City
-// 8-1 Rooftop Run — signature: AWNINGS that bounce you between rooftops, a long side-on run over the city.
-LVX.level('8-1',{name:'8-1 Rooftop Run',sub:'Bounce across the skyline',theme:'clock',sky:['#ffb878','#6a4a6a'],fog:0xc8a888,fogN:70,fogF:220,amb:.7},{
-  theme:'clock', mood:{top:0x4a6aa0,hor:0xffc8a0,sun:0xffe0b0,fog:0xc8b0a8,light:1.0,tint:0xffe8d0}, hint:'8-1 Rooftop Run — bounce on the striped awnings to reach the higher roofs!',
+// 8-1 Rooftop Run — signature: STEAM VENTS on the rooftops. Vents puff on a beat and blast you up to the higher roofs;
+// on the two short alleys north the vents blow sideways. Diving drones guard the long roofs.
+// Shape: a long side-scroller east over the city (two short north alleys).
+// intro: one vent up a roof / develop: a drone, a vent up to a pad, side vents in the alley / twist: two chimney vents in a row,
+// out of step / conclude: a drop over the last roofs, one more vent, the clock square.
+LVX.level('8-1',{name:'8-1 Rooftop Run',sub:'Ride the steam across the skyline',theme:'clock',sky:['#ffb878','#6a4a6a'],fog:0xc8a888,fogN:70,fogF:220,amb:.7},{
+  theme:'clock', mood:{top:0x4a6aa0,hor:0xffc8a0,sun:0xffe0b0,fog:0xc8b0a8,light:1.0,tint:0xffe8d0}, hint:'8-1 Rooftop Run — the steam vents puff on a beat: stand on one as it blows to reach the higher roofs!',
   build(B){
+    const ST=0xf4f0ff;
+    // ---- A: first roofs, first vent
     B.start(0,0,-2,'E',{w:6});
     B.plat(14,{kind:'brick',w:7}).apples(4);
-    B.plat(8,{gap:2.6,kind:'brick',w:6}); B.spring(-2,{pow:19});
-    B.plat(10,{gap:1,dy:4.4,kind:'brick',w:6}).apples(3); B.walker(-8,-2,{model:'drone',spd:2});
+    B.plat(8,{gap:2.6,dy:.4,kind:'brick',w:6}); B.geyser(-2.6,{period:3,pow:19,color:ST});
+    B.plat(10,{gap:1.2,dy:4.4,kind:'brick',w:6}).apples(2); B.walker(-5,-1.5,{model:'drone',spd:1.8});
+    B.plat(9,{gap:2.6,dy:-1.6,kind:'brick',w:7}); B.cp(-3);                                                                  // CP1
+    // ---- B: a diving drone over a long roof, one loose slate, a vent up to a square
+    B.plat(14,{gap:2.6,dy:-.8,kind:'brick',w:6}).apples(3); B.diver(-7,{model:'drone'});
     B.crumble(3,{gap:2.6,w:4});
-    B.plat(9,{gap:2.6,dy:.4,kind:'brick',w:7}); B.cp(-3);                                                                    // CP1
-    B.plat(12,{gap:2.8,dy:-.6,kind:'brick',w:5}); B.push(-6,{force:8,phase:0,color:0xffffff}); B.apples(3);
-    B.plat(8,{gap:2.6,dy:.4,kind:'brick',w:6}); B.spring(-2,{pow:19});
-    B.plat(6,{gap:1,dy:4.4,kind:'brick',w:5}).apples(2); B.diver(-3,{model:'owl'});
-    B.plat(10,{gap:2.8,dy:-1.2,kind:'brick',w:7}).crate('mystery',-5,{off:-2}); B.cp(-3);                                   // CP2
+    B.plat(8,{gap:2.6,dy:.4,kind:'brick',w:6}); B.geyser(-2.6,{period:2.8,pow:19,color:ST});
+    B.plat(9,{gap:1.2,dy:4.4,kind:'brick',w:7}).crate('mystery',-6,{off:0}); B.cp(-3);                                      // CP2
+    // ---- alley north: vents across the lane blow you sideways
     B.turn('N',{gap:2.2,size:7});
-    B.crumble(3,{gap:2.4,w:4});
-    B.crumble(3,{gap:2.4,dy:.4,w:4});
-    B.plat(10,{gap:2.4,dy:.4,kind:'brick',w:5}); B.walker(-9,-5,{model:'drone',spd:2.2}); B.apples(3);
-    B.mover(4,{gap:2.6,amp:2.4,spd:1.0,w:4,glow:0xffd070});
-    B.plat(9,{gap:2.6,dy:.4,kind:'brick',w:8}); B.cp(-3);                                                                    // CP3
-    B.branch(B=>{ B.c.lat=-2.8; B.spring(-6.5,{pow:19}); B.plat(3,{gap:-8,dy:4.6,kind:'brick',w:3,off:-7,apples:false}); B.relic(-1.5,{off:-7}); });
+    B.plat(14,{kind:'brick',w:6}).apples(3); B.push(-10,{toward:1,force:9,phase:0,color:ST}); B.push(-4.5,{toward:-1,force:9,phase:1.6,color:ST});
+    B.turn('E',{gap:2.2,dy:.4,size:7}); B.cp(-2);                                                                             // CP3
+    // optional: a water tower roof behind the square with the golden apple
+    B.branch(B=>{ B.plat(3,{gap:-9,dy:3.2,kind:'brick',w:3,off:-5.5,apples:false}); B.relic(-1.5,{off:-5.5}); });
+    // ---- C: the chimney stack (twist): two vents in a row, out of step
+    B.plat(5,{gap:2.6,kind:'brick',w:4}); B.geyser(-1.5,{period:3,pow:19,color:ST});
+    B.plat(5,{gap:1.2,dy:4.4,kind:'brick',w:4}); B.geyser(-1.5,{period:3,phase:1.5,pow:19,color:ST});
+    B.plat(9,{gap:1.2,dy:4.4,kind:'brick',w:6}).apples(2); B.walker(-4,-1.2,{model:'drone',spd:1.8});
+    B.plat(14,{gap:2.6,dy:-3.2,kind:'brick',w:6}).apples(3); B.diver(-7,{model:'drone'});
+    B.plat(9,{gap:2.6,dy:-.8,kind:'brick',w:7}); B.cp(-3);                                                                   // CP4
+    // ---- the second alley north, one vent
+    B.turn('N',{gap:2.2,size:7});
+    B.plat(10,{kind:'brick',w:6}).apples(2); B.push(-5,{toward:1,force:9,phase:.8,color:ST});
     B.turn('E',{gap:2.2,size:7});
-    B.plat(14,{kind:'brick',w:5}); B.push(-9,{force:8.5,phase:.4,color:0xffffff}); B.push(-4,{force:8.5,phase:2,color:0xffffff}); B.apples(3);
-    B.plat(8,{gap:2.6,dy:.4,kind:'brick',w:6}); B.spring(-2,{pow:19});
-    B.plat(6,{gap:1,dy:4.4,kind:'brick',w:5}).apples(2);
-    B.plat(9,{gap:2.8,dy:-.6,kind:'brick',w:7}).apples(2); B.cp(-3);                                                         // CP4
-    B.crumble(3,{gap:2.6,w:4}); B.bat(1.4,2.4,{model:'puffmoth'});
-    B.plat(9,{gap:2.6,dy:.4,kind:'brick',w:7}).apples(2); B.cp(-3);                                                        // CP5
-    // ---- E: north over the last roofs: gusts on a long roof, an awning up, crumbling slates
-    B.turn('N',{gap:2.2,size:7});
-    B.plat(14,{kind:'brick',w:5}); B.push(-9,{force:8.5,phase:0,color:0xffffff}); B.push(-4,{force:8.5,phase:1.6,color:0xffffff}); B.apples(3);
-    B.plat(8,{gap:2.6,dy:.4,kind:'brick',w:6}); B.spring(-2,{pow:19});
-    B.plat(6,{gap:1,dy:4.4,kind:'brick',w:5}).apples(2); B.diver(-3,{model:'owl'});
-    B.crumble(3,{gap:2.6,w:4});
-    B.plat(14,{gap:2.6,dy:.4,kind:'brick',w:10}).apples(6); B.goal(-6);
+    // ---- D: the clock square
+    B.plat(8,{gap:2.6,kind:'brick',w:6}); B.geyser(-2.6,{period:2.8,pow:19,color:ST});
+    B.plat(6,{gap:1.2,dy:4.4,kind:'brick',w:5}).apples(2);
+    B.plat(14,{gap:2.6,dy:-1.2,kind:'brick',w:10}).apples(5); B.goal(-6);
   },
 });
 
-// 8-2 Gear Tower — signature: GEARS: platforms on turning wheels carry you round and up a clock tower.
+// 8-2 Gear Tower — signature: ORBITING GEAR PLATFORMS. Ride the teeth of the big wheels up the inside of a clock tower.
+// Shape: a vertical tower: short east/west legs that each climb 6 m on the gears, a short step north between legs.
+// intro: one slow gear between floors / develop: gear + lift, a drone on the floors / twist: two gears back to back
+// (jump from tooth to tooth) / conclude: the fast gears under the clock face.
 LVX.level('8-2',{name:'8-2 Gear Tower',sub:'Ride the wheels to the top',theme:'clock',sky:['#d8a070','#4a3a5a'],fog:0xa88870,fogN:60,fogF:200,amb:.66},{
-  theme:'clock', hint:'8-2 Gear Tower — hop on a gear platform low and jump off at the top!',
+  theme:'clock', hint:'8-2 Gear Tower — hop on a gear platform when it is low and jump off near the top!',
   build(B){
+    const GL=0xffd070;
     B.start(0,0,-2,'N',{w:6});
-    B.plat(12,{kind:'brick',w:8}).apples(4);
-    B.orbit(3,{gap:2.6,r:2.4,spd:.8,w:3,glow:0xffd070});
-    B.plat(10,{gap:2.6,dy:.4,kind:'brick',w:8}); B.walker(-8,-2,{model:'drone',spd:2}); B.cp(-3);                             // CP1
+    B.plat(10,{kind:'brick',w:8}).apples(3);
+    // ---- floor 1 (east): the first gears
     B.turn('E',{gap:2.2,size:8});
-    B.plat(6,{kind:'brick',w:5}).apples(2);
-    B.orbit(3,{gap:2.6,r:2.4,spd:.85,w:3,glow:0xffd070});
-    B.plat(5,{gap:2.6,dy:.4,kind:'brick',w:5});
-    B.lift(3,{gap:2.4,rise:3.6,spd:1.2,glow:0xffd070});
-    B.plat(10,{gap:2.4,dy:.2,kind:'brick',w:7}).crate('mystery',-5,{off:-2}); B.cp(-3);                                      // CP2
-    B.turn('N',{gap:2.2,size:7});
-    B.plat(4,{dy:1,kind:'brick',w:5});
-    B.turn('W',{gap:2,dy:.6,size:7});
-    B.orbit(3,{gap:2.6,r:2.4,spd:.9,w:3,glow:0xffd070});
-    B.plat(10,{gap:2.6,dy:.4,kind:'brick',w:5}); B.blade(-5,{phase:0,color:0xb8946a}); B.apples(2);
-    B.mover(4,{gap:2.6,amp:2.4,spd:1.1,w:4,glow:0xffd070});
-    B.plat(9,{gap:2.6,dy:.4,kind:'brick',w:7}); B.walker(-7,-2,{model:'drone',spd:2.2}); B.cp(-3);                            // CP3
-    B.branch(B=>{ B.plat(4,{gap:-11,dy:3.2,kind:'brick',w:3,off:-6,apples:false}); B.relic(-2,{off:-6}); });
-    B.turn('N',{gap:2.2,size:7});
-    B.plat(4,{dy:1,kind:'brick',w:5});
-    B.turn('E',{gap:2,dy:.6,size:7});
-    B.orbit(3,{gap:2.6,r:2.6,spd:.85,w:3,glow:0xffd070});
-    B.orbit(3,{gap:2.6,r:2.4,spd:.9,phase:1.5,w:3,glow:0xffd070});
-    B.plat(9,{gap:2.6,dy:.4,kind:'brick',w:7}).apples(2); B.cp(-3);                                                          // CP4
-    B.turn('N',{gap:2.2,size:7});
-    B.lift(3,{gap:2.4,rise:3.6,spd:1.3,glow:0xffd070});
-    B.plat(14,{gap:2.4,dy:.2,kind:'brick',w:10}).apples(6); B.goal(-6);
+    B.plat(5,{kind:'brick',w:5}).apples(2);
+    B.orbit(3,{gap:2.6,r:2.4,spd:.75,w:3,glow:GL});
+    B.plat(5,{gap:2.6,dy:.4,kind:'brick',w:5}).apples(1);
+    B.orbit(3,{gap:2.6,r:2.6,spd:.8,w:3,glow:GL});
+    B.turn('N',{gap:2.6,dy:.4,size:7}); B.cp(-3);                                                                             // CP1
+    B.plat(4,{gap:2.2,dy:1.2,kind:'brick',w:5});
+    // ---- floor 2 (west): a lift, a drone, a gear
+    B.turn('W',{gap:2.2,dy:.8,size:7});
+    B.lift(3,{gap:2.4,rise:3.6,spd:1.2,glow:GL});
+    B.plat(7,{gap:2.4,dy:.2,kind:'brick',w:5}); B.walker(-3.5,-1.2,{model:'drone',spd:1.6});
+    B.orbit(3,{gap:2.6,r:2.4,spd:.85,w:3,glow:GL});
+    B.turn('N',{gap:2.6,dy:.4,size:7}).crate('mystery',null,{off:-2.4}); B.cp(-3);                                             // CP2
+    B.plat(4,{gap:2.2,dy:1.2,kind:'brick',w:5});
+    // ---- floor 3 (east): two gears back to back (the twist)
+    B.turn('E',{gap:2.2,dy:.8,size:7});
+    B.plat(4,{kind:'brick',w:5}).apples(2);
+    B.orbit(3,{gap:2.6,r:2.6,spd:.85,w:3,glow:GL});
+    B.orbit(3,{gap:2.6,r:2.4,spd:.9,phase:1.5,w:3,glow:GL});
+    B.plat(10,{gap:2.6,dy:.4,kind:'brick',w:5}).apples(2); B.blade(-5,{phase:0,color:0xb8946a});
+    B.turn('N',{gap:2.4,size:7}); B.cp(-3);                                                                                   // CP3
+    // optional: a gear up to a ledge behind the landing with the golden apple
+    B.branch(B=>{ B.plat(3,{gap:-9,dy:3.2,kind:'brick',w:3,off:-5.5,apples:false}); B.relic(-1.5,{off:-5.5}); });
+    B.plat(4,{gap:2.2,dy:1.2,kind:'brick',w:5});
+    // ---- floor 4 (west): fast gears under the clock face
+    B.turn('W',{gap:2.2,dy:.8,size:7});
+    B.orbit(3,{gap:2.6,r:2.4,spd:1.0,w:3,glow:GL});
+    B.plat(6,{gap:2.6,dy:.4,kind:'brick',w:5}).apples(2); B.diver(-3,{model:'drone'});
+    B.orbit(3,{gap:2.6,r:2.6,spd:1.0,phase:.8,w:3,glow:GL});
+    B.plat(14,{gap:2.6,dy:.4,kind:'brick',w:10}).apples(5); B.goal(-6);
   },
 });
 
-// 8-3 Neon Clockworks — signature: everything moves to the CLOCK: blinking neon platforms, pendulums and timed switches.
+// 8-3 Neon Clockworks — the world finale: SWEEPERS (the steel blades can't be spun, the wooden beams can) and crushers,
+// with the world's gears, steam vents, drones and neon blink-plates in between.
+// Shape: a behind-camera gauntlet north through the works, then a side-on final stretch east to the clock face.
 LVX.level('8-3',{name:'8-3 Neon Clockworks',sub:'Keep time with the city',theme:'clock',sky:['#3a2a5a','#ff7ab0'],fog:0x5a3a6a,fogN:50,fogF:190,amb:.6},{
-  theme:'clock', mood:{top:0x120a2a,hor:0x6a2a7a,bot:0x2a1238,sun:0xff7ad0,stars:1,fog:0x3a1a4a,light:.55,tint:0xb08aff,amb:0x6a4aa0}, hint:'8-3 Neon Clockworks — everything ticks in time. Watch the rhythm, then go!',
+  theme:'clock', mood:{top:0x120a2a,hor:0x6a2a7a,bot:0x2a1238,sun:0xff7ad0,stars:1,fog:0x3a1a4a,light:.55,tint:0xb08aff,amb:0x6a4aa0}, hint:'8-3 Neon Clockworks — jump the sweeping bars as they come round. Steel blades can\'t be spun!',
   build(B){
     const NE=0xff5ad0;
-    B.start(0,0,-2,'E',{w:6});
+    // ---- A: the gauntlet begins (behind view): a wooden beam sweeper, neon blink-plates
+    B.start(0,0,-2,'N',{w:7});
     B.plat(12,{kind:'brick',w:7}).apples(4);
+    B.plat(13,{gap:2.2,dy:.6,kind:'brick',w:6}); B.sweeper(-6.5,{look:'beam',spd:1.3,r:2.6}); B.apples(2);
     B.phase(3,{gap:2.4,period:3,on:2,w:3,glow:NE});
-    B.phase(3,{gap:2.4,period:3,on:2,phase:-1,w:3,glow:NE});
-    B.plat(20,{gap:2.4,dy:.4,kind:'brick',w:5}); B.blade(-15,{phase:0,color:0xb8946a}); B.blade(-5,{phase:1.3,color:0xb8946a}); B.apples(3);
-    B.plat(9,{gap:2.6,dy:.4,kind:'brick',w:7}); B.walker(-7,-2,{model:'drone',spd:2.2}); B.cp(-3);                            // CP1
-    B.turn('N',{gap:2.2,size:7});
-    B.plat(6,{kind:'brick',w:5}); B.button(-2,'a',{dur:7,color:NE});
-    B.timed(3,'a',{gap:2.4,w:3,glow:NE});
-    B.timed(3,'a',{gap:2.4,dy:.4,w:3,off:1,glow:NE});
-    B.timed(3,'a',{gap:2.4,dy:.4,w:3,glow:NE});
-    B.plat(10,{gap:2.4,dy:.4,kind:'brick',w:8}).crate('mystery',-5,{off:2.5}); B.cp(-3);                                      // CP2
-    B.turn('E',{gap:2.2,size:7});
-    B.plat(14,{kind:'brick',w:5}); B.crusher(-10,{phase:0}); B.crusher(-5,{phase:1.7}); B.apples(3);
+    B.phase(3,{gap:2.4,period:3,on:2,phase:-1,w:3,off:1,glow:NE});
+    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:8}); B.walker(-8,-5.5,{model:'drone',spd:1.6}); B.cp(-2.5);                         // CP1
+    // ---- B: crushers, a gear, the hall of blades
+    B.plat(14,{gap:2.4,kind:'brick',w:5}); B.crusher(-10,{phase:0}); B.crusher(-5,{phase:1.7}); B.apples(3);
     B.orbit(3,{gap:2.6,r:2.4,spd:.9,w:3,glow:NE});
-    B.phase(3,{gap:2.6,period:2.8,on:1.9,w:3,glow:NE});
-    B.plat(9,{gap:2.4,dy:.4,kind:'brick',w:7}); B.walker(-7,-2,{model:'drone',spd:2.4}); B.cp(-3);                            // CP3
-    B.branch(B=>{ B.phase(3,{gap:-7,dy:2.2,period:3,on:2,w:3,off:-6,apples:false,glow:NE}); B.phase(3,{gap:.6,dy:1.8,period:3,on:2,phase:-1,w:3,off:-6,apples:false,glow:NE}); B.relic(-1.5,{off:-6}); });
-    B.turn('N',{gap:2.2,size:7});
+    B.plat(25,{gap:2.6,dy:.4,kind:'brick',w:6}); B.sweeper(-18,{look:'blade',spd:1.5,r:2.6}); B.sweeper(-6.5,{look:'blade',spd:1.5,phase:1.6,r:2.6}); B.apples(4);
+    B.plat(9,{gap:2.4,kind:'pad',w:8}).crate('mystery',-5,{off:-2.5}); B.cp(-3);                                             // CP2
+    // ---- C: steam up, a drone, blink-plates
+    B.plat(8,{gap:2.4,kind:'brick',w:5}); B.geyser(-2.6,{period:3,pow:19,color:NE});
+    B.plat(12,{gap:1.2,dy:4.4,kind:'brick',w:6}).apples(3); B.diver(-5,{model:'drone'});
     B.phase(3,{gap:2.4,period:2.8,on:1.9,w:3,glow:NE});
     B.phase(3,{gap:2.4,period:2.8,on:1.9,phase:-.95,w:3,off:-1,glow:NE});
-    B.plat(14,{gap:2.4,dy:.4,kind:'brick',w:5}); B.blade(-9,{phase:.5,color:0xb8946a}); B.spikes(-2.5,2,{phase:1}); B.apples(3);
-    B.plat(9,{gap:2.6,dy:.4,kind:'brick',w:8}).apples(2); B.cp(-3);                                                          // CP4
-    B.turn('W',{gap:2.2,size:7});
-    B.plat(5,{kind:'brick',w:5}); B.button(-2,'b',{dur:6,color:NE});
-    B.timed(3,'b',{gap:2.4,w:3,glow:NE});
-    B.timed(3,'b',{gap:2.4,dy:.4,w:3,glow:NE});
-    B.plat(9,{gap:2.4,dy:.4,kind:'brick',w:7}).apples(2); B.cp(-3);                                                        // CP5
-    // ---- F: north: everything at once — neon blinks, a crusher roof, a gear, then the clock face
-    B.turn('N',{gap:2.2,size:7});
-    B.phase(3,{gap:2.4,period:2.6,on:1.8,w:3,glow:NE});
-    B.phase(3,{gap:2.4,period:2.6,on:1.8,phase:-.9,w:3,off:1,glow:NE});
-    B.plat(12,{gap:2.4,dy:.4,kind:'brick',w:5}); B.crusher(-8,{phase:.3}); B.crusher(-3.5,{phase:1.9}); B.apples(3);
+    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:8}).apples(2); B.cp(-3);                                                             // CP3
+    B.branch(B=>{ B.phase(3,{gap:-7,dy:2.2,period:3,on:2,w:3,off:-6,apples:false,glow:NE}); B.phase(3,{gap:.6,dy:1.8,period:3,on:2,phase:-1,w:3,off:-6,apples:false,glow:NE}); B.relic(-1.5,{off:-6}); });
+    // ---- D: side-on final stretch east: crushers, a steel blade, a gear, a fast beam, the clock face
+    B.turn('E',{gap:2.2,size:8});
+    B.plat(14,{gap:2.4,kind:'brick',w:5}); B.crusher(-10,{phase:.3}); B.crusher(-5,{phase:1.9}); B.apples(3);
+    B.plat(16,{gap:2.6,dy:.4,kind:'brick',w:5}); B.sweeper(-8,{look:'blade',spd:1.6,r:2.4}); B.apples(3);
     B.orbit(3,{gap:2.6,r:2.4,spd:.95,w:3,glow:NE});
-    B.plat(14,{gap:2.6,dy:.4,kind:'brick',w:10}).apples(6); B.goal(-6);
+    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:7}); B.cp(-3);                                                                       // CP4
+    B.plat(13,{gap:2.4,kind:'brick',w:6}); B.sweeper(-6.5,{look:'beam',spd:1.9,r:2.6}); B.apples(2);
+    B.plat(14,{gap:2.6,dy:.4,kind:'brick',w:10}).apples(5); B.goal(-6);
   },
 });
 

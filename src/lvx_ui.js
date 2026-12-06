@@ -144,25 +144,27 @@ body.ux-still #menu,body.ux-still #levels,body.ux-still #settings,body.ux-still 
 .ux-side{ gap:8px!important; padding:14px 12px!important; }
 /* results + game over */
 .ux-center{ position:absolute; inset:0; display:grid; place-items:center; padding:max(8px,env(safe-area-inset-top)) var(--ux-pad) max(8px,env(safe-area-inset-bottom)); }
-.ux-res{ width:min(600px,100%); max-height:100%; overflow-y:auto; padding:14px 18px 14px; display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center; scrollbar-width:none; }
+.ux-res{ width:min(720px,100%); max-height:100%; overflow-y:auto; padding:10px 16px 10px; display:flex; flex-direction:column; align-items:center; gap:6px; text-align:center; scrollbar-width:none; }
 .ux-res::-webkit-scrollbar{ display:none; }
-.ux-res h2{ margin:0; font-size:clamp(22px,5vh,32px); font-weight:600; line-height:1.05; }
+.ux-res h2{ margin:0; font-size:clamp(18px,4.6vh,30px); font-weight:600; line-height:1.05; }
 .ux-bigstars{ display:flex; gap:10px; align-items:flex-end; }
-.ux-bigstars svg{ width:44px; height:44px; filter:drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
-.ux-bigstars svg:nth-child(2){ width:56px; height:56px; }
+.ux-bigstars svg{ width:clamp(28px,8vh,44px); height:clamp(28px,8vh,44px); filter:drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
+.ux-bigstars svg:nth-child(2){ width:clamp(36px,10vh,56px); height:clamp(36px,10vh,56px); }
 .ux-bigstars .on{ animation:uxStar .5s cubic-bezier(.3,1.7,.5,1) both; } .ux-bigstars .on path{ fill:url(#uxGold); }
 .ux-bigstars svg:nth-child(2).on{ animation-delay:.18s; } .ux-bigstars svg:nth-child(3).on{ animation-delay:.36s; }
 @keyframes uxStar{ from{ opacity:0; transform:scale(.2) rotate(-40deg); } to{ opacity:1; transform:none; } }
-.ux-tiles{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; width:100%; }
-.ux-tile{ display:flex; align-items:center; gap:9px; padding:7px 10px; border-radius:12px; background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 1px var(--ux-line); text-align:left; }
-.ux-tile i{ flex:none; width:28px; height:28px; display:grid; place-items:center; }
-.ux-tile i svg{ width:24px; height:24px; }
-.ux-tile b{ display:block; font-size:16px; font-weight:600; line-height:1.1; }
-.ux-tile small{ display:block; font-size:11px; color:var(--ux-dim); }
+.ux-tiles{ display:grid; grid-template-columns:repeat(4,1fr); gap:6px; width:100%; }
+.ux-tile{ display:flex; align-items:center; gap:9px; padding:clamp(3px,1vh,7px) 9px; border-radius:11px; background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 1px var(--ux-line); text-align:left; }
+.ux-tile i{ flex:none; width:24px; height:24px; display:grid; place-items:center; }
+.ux-tile i svg{ width:21px; height:21px; }
+.ux-tile b{ display:block; font-size:15px; font-weight:600; line-height:1.1; }
+.ux-tile small{ display:block; font-size:10.5px; white-space:nowrap; color:var(--ux-dim); }
 .ux-score{ display:flex; align-items:baseline; gap:10px; }
 .ux-score span{ font-size:12px; letter-spacing:.28em; color:var(--ux-dim); font-weight:600; }
-.ux-score b{ font-size:28px; font-weight:700; color:var(--ux-acc); }
+.ux-score b{ font-size:24px; font-weight:700; color:var(--ux-acc); }
 .ux-score em{ font-style:normal; font-size:11px; font-weight:600; letter-spacing:.12em; padding:3px 8px; border-radius:6px; background:var(--ux-good); color:#05301a; }
+.ux-res .ux-btn{ height:36px; padding:0 14px; font-size:14px; }
+.ux-foot{ display:flex; gap:14px; align-items:center; justify-content:center; flex-wrap:wrap; width:100%; }
 .ux-acts{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
 .ux-over h2{ font-size:clamp(30px,8vh,52px)!important; color:var(--ux-bad); text-shadow:0 4px 0 rgba(80,0,10,.5); }
 /* ---------- HUD ---------- */
@@ -214,6 +216,8 @@ const I={
   slide:'<svg viewBox="0 0 32 32"><path d="M3 25h26" stroke="#fff8" stroke-width="2"/><ellipse cx="17" cy="21" rx="7" ry="3.5" fill="#fff"/><path d="M4 17h6M3 21h5" stroke="#ffc145" stroke-width="2"/></svg>',
   stomp:'<svg viewBox="0 0 32 32"><path d="M16 3v11M11 9l5 5 5-5" fill="none" stroke="#ffc145" stroke-width="3"/><ellipse cx="16" cy="24" rx="10" ry="5" fill="#7ad36a"/><circle cx="12" cy="23" r="1.6" fill="#2a0a24"/><circle cx="20" cy="23" r="1.6" fill="#2a0a24"/></svg>',
   shell:'<svg viewBox="0 0 32 32"><path d="M5 22a11 9 0 0 1 22 0z" fill="#8a9bb0"/><path d="M9 16l2-5M16 13V7M23 16l-2-5" stroke="#dfe6ee" stroke-width="2.5"/><path d="M4 22h24" stroke="#fff" stroke-width="2"/></svg>',
+  foe:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 19l14-14M15 5h4v4M9 19H5v-4"/><path d="M19 19L5 5"/></svg>',
+  skull:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3a7 7 0 0 0-7 7c0 2.6 1.4 4.3 3 5.2V19h8v-3.8c1.6-.9 3-2.6 3-5.2a7 7 0 0 0-7-7z"/><circle cx="9.3" cy="10.5" r="1.4" fill="currentColor"/><circle cx="14.7" cy="10.5" r="1.4" fill="currentColor"/><path d="M10.5 19v-2M13.5 19v-2"/></svg>',
   crate:'<svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="3" fill="#c98a4a"/><path d="M5 5l22 22M27 5L5 27" stroke="#8a5428" stroke-width="3"/><rect x="5" y="5" width="22" height="22" rx="3" fill="none" stroke="#8a5428" stroke-width="2.5"/></svg>',
   metal:'<svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="3" fill="#9aa6b4"/><rect x="5" y="5" width="22" height="22" rx="3" fill="none" stroke="#5d6874" stroke-width="2.5"/><circle cx="9.5" cy="9.5" r="1.6" fill="#5d6874"/><circle cx="22.5" cy="9.5" r="1.6" fill="#5d6874"/><circle cx="9.5" cy="22.5" r="1.6" fill="#5d6874"/><circle cx="22.5" cy="22.5" r="1.6" fill="#5d6874"/></svg>',
   bounce:'<svg viewBox="0 0 32 32"><rect x="5" y="9" width="22" height="18" rx="3" fill="#5ab4ff"/><path d="M10 9V5M16 9V3M22 9V5" stroke="#fff" stroke-width="2.5"/><path d="M11 18l5-5 5 5" fill="none" stroke="#fff" stroke-width="3"/></svg>',
@@ -268,7 +272,7 @@ const PAGES=[
     card('sink','Sinking pads','Quicksand, slush and mud pull you down. Don\'t stand still on them.'),
     card('lift','Lifts, gears & movers','They carry you. Wait until one arrives on a solid step, never on a sinking or blinking tile.'),
     card('gust','Wind, steam & geysers','Gusts push you sideways; updrafts and geysers throw you up. Streaks in the air warn you first.'),
-    card('dark','Dark levels','Light the crystal or lantern plates to reveal the path ahead.'),
+    card('dark','Dark levels','Your lantern lights the way. Glowing crystals and edge strips mark the ledges in the dark.'),
   ]],
   ['Goals',[
     card('flag','Reach the goal','Every level ends at the gate. Find your way there — there is often a harder high road and an easier low road.'),
@@ -407,9 +411,9 @@ function rComplete(){ const u=layer('complete'); if(!u) return; const cp=$('comp
   const nb=$('nextBtn'), hasNext=nb&&nb.style.display!=='none';
   u.innerHTML=`<div class="ux-dim"></div><div class="ux-center"><div class="ux-res ux-glass"><div class="ux-kicker">${fin?'Campaign complete':'Level complete'}</div><h2>${esc(L.name)}</h2>
     <div class="ux-bigstars">${[0,1,2].map(i=>STAR(i<n)).join('')}</div>
-    <div class="ux-tiles">${tile(`<span style="color:#fff">${U.clock}</span>`,K['Time'],'Time')}${tile(apple(),K['Lumens'],'Collected')}${tile(I.crate,K['Crates Smashed'],'Crates')}${tile(U.combo,K['Max Combo'],'Best combo')}${tile(U.dmg,K['Damage Taken'],'Hits taken')}${tile(U.gold,K['Golden Apple'],'Golden')}</div>
-    <div class="ux-score"><span>SCORE</span><b>${esc(K['SCORE']||'0')}</b>${K['Record']?'<em>NEW BEST</em>':''}</div>
-    <div class="ux-acts">${hasNext?`<button class="ux-btn pri" data-act="next">${esc((nb.textContent||'Next').replace(/[▶›>]/g,'').trim()||'Next')}${U.next}</button>`:''}<button class="ux-btn" data-act="replay">${U.redo}Replay</button><button class="ux-btn" data-act="menu">${U.home}Menu</button></div></div></div>`;
+    <div class="ux-tiles">${tile(`<span style="color:#fff">${U.clock}</span>`,K['Time'],'Time')}${tile(apple(),K['Lumens'],'Collected')}${tile(I.crate,K['Crates Smashed'],'Crates')}${tile(U.combo,K['Max Combo'],'Combo')}${tile(U.dmg,K['Damage Taken'],'Hits taken')}${tile(I.foe,K['Enemies Defeated'],'Enemies')}${tile(I.skull,K['Deaths'],'Deaths')}${tile(U.gold,K['Golden Apple'],'Golden')}</div>
+    <div class="ux-foot"><div class="ux-score"><span>SCORE</span><b>${esc(K['SCORE']||'0')}</b>${K['Record']?'<em>NEW BEST</em>':''}</div>
+    <div class="ux-acts">${hasNext?`<button class="ux-btn pri" data-act="next">${esc((nb.textContent||'Next').replace(/[▶›>]/g,'').trim()||'Next')}${U.next}</button>`:''}<button class="ux-btn" data-act="replay">${U.redo}Replay</button><button class="ux-btn" data-act="menu">${U.home}Menu</button></div></div></div></div>`;
   const c=id=>()=>{ const o=$(id); blur(); o&&o.click(); };
   on(u,{next:c('nextBtn'),replay:c('replayBtn'),menu:c('completeMenu')}); focus1(u); }
 

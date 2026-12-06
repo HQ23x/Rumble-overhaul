@@ -110,6 +110,8 @@ LV.laneLock=true;
   const standZone=p=>{ let b=null; for(const z of LV.zones){ if(p.x<z.x0-.35||p.x>z.x1+.35||p.z<z.z0-.6||p.z>z.z1+.6||Math.abs(z.y-p.y)>.7) continue; if(!b||Math.abs(z.y-p.y)<Math.abs(b.y-p.y)) b=z; } return b; };
   const aheadZone=(x,p)=>{ let b=null; for(const z of LV.zones){ if(!locked(z)||x<z.x0-.3||x>z.x1+.3||p.z<z.z0-1.6||p.z>z.z1+1.6||z.y>p.y+1.2||z.y<p.y-8) continue; if(!b||z.y>b.y) b=z; } return b; };
   let tz=null;
+  /* a new level or a respawn starts unlocked (a line kept from the last level pulled Rumble off the next start) */
+  { const _bl=Game.beginLevel; Game.beginLevel=function(){ tz=null; return _bl.apply(this,arguments); }; const _rs=Game.respawn; Game.respawn=function(){ tz=null; return _rs.apply(this,arguments); }; }
   const _ul=updatePlayer; updatePlayer=function(dt){ if(!LV.on||!LV.laneLock) return _ul.apply(this,arguments);
     const P=Player, p=P.pos;
     if(P.grounded){ const z=standZone(p); if(locked(z)){ const s=P.standingOn; tz=s&&s.c&&s.c.z>=z.z0-3&&s.c.z<=z.z1+3?s.c.z:(z.z0+z.z1)/2; } else tz=null; }
@@ -120,6 +122,10 @@ LV.laneLock=true;
     if(!P.dead&&tz!=null){ const k=Math.min(1,dt*(P.grounded?14:10)); p.z+=(tz-p.z)*k; P.vel.z=0; P.group.position.z=p.z; }
     return res; };
   const _rl=Game.respawn.bind(Game); Game.respawn=function(){ tz=null; return _rl.apply(this,arguments); }; }
+/* enemy tally for the results card: an enemy counts once it has been defeated (they come back when you respawn) */
+{ const foes=()=>{ const H=LV.HZ||{}; return [].concat(H.walkers||[],H.guards||[],H.shooters||[],H.bats||[],H.divers||[]); };
+  const _tk=LV.hzTick; LV.hzTick=function(dt){ _tk(dt); for(const h of foes()) if(h.dead) h._k=1; };
+  window.RR_enemyTally=()=>{ if(!LV.on) return null; const L=foes(); return {t:L.length, d:L.filter(h=>h._k).length}; }; }
 const _rs=Game.respawn.bind(Game); Game.respawn=function(){ const r=_rs.apply(this,arguments); if(!LV.on) return r;
   const c=LV.cpCur, st=LV.route[0]; const x=c?c.x:st?st.x:0, z=c?c.z:st?st.z:-2, y=c?c.top:(st?(typeof st.y==='function'?st.y():st.y):0);
   Player.pos.set(x,y+.05,z); Player.vel.set(0,0,0); LV.lastY=y; LV.dying=false; LV.hzReset(); cam.init=false; LV.zone=null;
@@ -145,8 +151,10 @@ LV.bot=(function(){ const held=new Set(); const kd=c=>{ if(held.has(c)) return; 
     if(S.dead){ S.dead=false; let k=0; for(let i=0;i<LV.route.length;i++){ if(LV.route[i].cp&&LV.route[i].cp<=S.cp) k=i+1; } S.i=k; }
     if(Game.hp<S.hp){ S.hits++; S.log.push('HIT@wp'+S.i); } S.hp=Game.hp;
     const P=Player.pos, w=LV.route[S.i]; if(!w){ rel(); return; }
+    if(w.hunt){ const f=w.hunt(); if(f&&f.g){ const fx=f.g.position.x, fz=f.g.position.z, hx=fx-P.x, hz=fz-P.z, hd=Math.hypot(hx,hz); const wk=new Set(); if(hd>.8){ const ux=hx/hd, uz=hz/hd; if(ux>.38) wk.add('KeyD'); if(ux<-.38) wk.add('KeyA'); if(uz<-.38) wk.add('KeyW'); if(uz>.38) wk.add('KeyS'); }
+      ['KeyA','KeyD','KeyW','KeyS'].forEach(c=>{ if(wk.has(c)) kd(c); else ku(c); }); if(hd<1.9&&!S.sp){ kd('KeyX'); S.sp=.2; } if(S.sp>0){ S.sp-=1/60; if(S.sp<=0){ ku('KeyX'); S.sp=0; } } if(S.jt>0){ S.jt-=1/60; if(S.jt<=0) ku('Space'); } S.lp={x:P.x,z:P.z}; return; } }
     const wx=val(w.x), wz=val(w.z), top=val(w.y), ex=wx-P.x, ez=wz-P.z, d=Math.hypot(ex,ez);
-    if((!w.launch&&Player.grounded&&Math.abs(P.y-top)<.6&&d<(w.r||(w.j?1.1:1.5)))||(w.spring&&d<1.2&&Player.vel.y>8)){ if(w.cp) S.cp=w.cp; if(w.hold){ S.hold=w.hold; S.holdT=T; } S.i++; S.stuck=0; return; }
+    if((!w.launch&&Player.grounded&&Math.abs(P.y-top)<.6&&d<(w.r||(w.j?1.1:1.5))&&!(w.stay&&w.c&&!w.c()))||(w.spring&&d<1.2&&Player.vel.y>8)){ if(w.cp) S.cp=w.cp; if(w.hold){ S.hold=w.hold; S.holdT=T; } S.i++; S.stuck=0; return; }
     if(S.hold){ if(S.hold()||(Player.grounded&&T-S.holdT>.8)){ S.hold=null; } else { ['KeyA','KeyD','KeyW','KeyS'].forEach(ku); return; } }
     if(w.c&&Player.grounded&&!w.c()){ ['KeyA','KeyD','KeyW','KeyS'].forEach(ku);
       const near=[...LV.HZ.walkers,...LV.HZ.guards].some(g=>{ if(g.dead) return false; const gx=g.ax==='x'?g.pos:g.other, gz=g.ax==='z'?g.pos:g.other; return Math.hypot(gx-P.x,gz-P.z)<2.3&&Math.abs(g.top-P.y)<.6; });
@@ -155,6 +163,7 @@ LV.bot=(function(){ const held=new Set(); const kd=c=>{ if(held.has(c)) return; 
     const edge=Player.grounded&&d>.8&&!sup(P.x+ex/d*.75,P.z+ez/d*.75,P.y);
     const foe=[...LV.HZ.walkers,...LV.HZ.guards].find(g=>{ if(g.dead) return false; const gx=g.ax==='x'?g.pos:g.other, gz=g.ax==='z'?g.pos:g.other; const dd=Math.hypot(gx-P.x,gz-P.z); return dd<2.8&&Math.abs(g.top-P.y)<.6&&(ex*(gx-P.x)+ez*(gz-P.z))>0; })||(LV.threats?LV.threats():[]).find(g=>{ const dd=Math.hypot(g.x-P.x,g.z-P.z); return dd<4.6&&dd>.3&&Math.abs(g.top-P.y)<.6&&((g.x-P.x)*(ex)+(g.z-P.z)*(ez))>=0; });
     if((foe||(w.j&&(P.y<top-.3||edge)&&(d<3.6||edge)))&&Player.grounded&&S.jt<=0){ kd('Space'); S.jt=.3; S.dj=w.dj?1:0; }
+    if(w.jat&&Player.grounded&&Math.hypot(P.x-w.jat.x,P.z-w.jat.z)<w.jat.d){ if(S.jt>0){ ku('Space'); S.jt=0; } else { kd('Space'); S.jt=.3; } }
     { const cr=Player.grounded&&d>.8&&World.crates.find(c=>!c.broken&&c.mesh&&Math.abs(c.mesh.position.y-.8-P.y)<.7&&Math.hypot(c.mesh.position.x-P.x,c.mesh.position.z-P.z)<2.1&&((c.mesh.position.x-P.x)*ex+(c.mesh.position.z-P.z)*ez)>0); const sh=(LV.HZ.shooters||[]).find(h=>!h.dead&&Math.abs(h.top-P.y)<.6&&Math.hypot(h.x-P.x,h.z-P.z)<2.2&&((h.x-P.x)*ex+(h.z-P.z)*ez)>0); if((cr||sh)&&!S.sp){ kd('KeyX'); S.sp=.2; } if(S.sp>0){ S.sp-=1/60; if(S.sp<=0){ ku('KeyX'); S.sp=0; } } }
     if(S.jt>0){ S.jt-=1/60; if(S.jt<=0) ku('Space'); }
     if(S.dj===1&&!Player.grounded&&S.jt<=0&&Player.vel.y<3){ kd('Space'); S.jt=.25; S.dj=2; }

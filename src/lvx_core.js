@@ -59,11 +59,31 @@ function artMesh(name){ const sc=ART.cur; const o=sc&&sc.getObjectByName(name); 
 function artApply(sc){ if(!sc||!LV.on) return; ART.cur=sc; LV.fallback.forEach(m=>m.visible=false);
   const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit','LV_Glow','LV_Foam'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
   g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back|Glow|Foam/.test(o.name+(o.parent&&o.parent.name)); } });
-  g.traverse(o=>{ if(o.isMesh&&/LV_Rocks|LV_Kit/.test(o.name+(o.parent&&o.parent.name))) detailMat(o.material); });
+  g.traverse(o=>{ if(o.isMesh&&/LV_Rocks|LV_Kit/.test(o.name+(o.parent&&o.parent.name))) detailMat(o.material); if(o.isMesh&&/LV_Floor/.test(o.name+(o.parent&&o.parent.name))) floorMat(o); });
   reg(g); LV.artOn=true;
   // swap the moving parts' fallback visuals for the kit pieces
   LV.kitSwaps.forEach(f=>{ try{ f(); }catch(e){ console.warn('[LVX] kit',e); } }); }
 LV.artMesh=artMesh;
+/* living floor: water ripples + sparkle, lava pulses (world-space scrolling noise, time from onBeforeRender) */
+function floorMat(o){ const m0=Array.isArray(o.material)?o.material[0]:o.material; if(!m0) return; const m=m0.clone(); o.material=m;
+  const lava=m.emissive&&(m.emissive.r+m.emissive.g+m.emissive.b)>.05; const uT={value:0};
+  o.onBeforeRender=()=>{ uT.value=performance.now()/1000; };
+  m.onBeforeCompile=sh=>{ sh.uniforms.lvT=uT;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
+varying vec3 vFlP;`).replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+vFlP=(modelMatrix*vec4(transformed,1.0)).xyz;`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vFlP; uniform float lvT;
+float flH(vec2 p){ p=mod(p,289.0); return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float flV(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(flH(i),flH(i+vec2(1.0,0.0)),f.x),mix(flH(i+vec2(0.0,1.0)),flH(i+vec2(1.0,1.0)),f.x),f.y); }
+float flN(vec2 p){ return flV(p+vec2(lvT*.35,lvT*.21))*.5+flV(p*2.3-vec2(lvT*.27,-lvT*.33))*.35+flV(p*5.1+vec2(-lvT*.6,lvT*.4))*.15; }`)
+      .replace('#include <map_fragment>',`#include <map_fragment>
+float flv=flN(vFlP.xz*`+(lava?'.22':'.35')+`); float flr=smoothstep(.42,.5,flv)-smoothstep(.5,.58,flv);`+(lava?`
+diffuseColor.rgb*=.75+.5*flv;`:`
+diffuseColor.rgb*=.82+.3*flv; diffuseColor.rgb+=vec3(.55,.65,.7)*flr*.35+vec3(1.0)*smoothstep(.78,.86,flv)*.25;`))
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>`+(lava?`
+totalEmissiveRadiance*=.55+1.1*smoothstep(.3,.75,flv)+.6*flr;`:''));
+  }; m.needsUpdate=true; }
 /* close-up grain for the baked level art: two octaves of triplanar value noise in world space (the bake is ~16 px/m) */
 function detailMat(m){ (Array.isArray(m)?m:[m]).forEach(mm=>{ if(!mm||mm.userData.lvDetail) return; mm.userData.lvDetail=true;
   mm.onBeforeCompile=sh=>{

@@ -91,7 +91,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const look=o.look||'icicle'; const col=look==='icicle'?0xcfeeff:look==='rock'?0x8a7a6a:0x9a9aa8;
     const obj=new THREE.Mesh(new THREE.ConeGeometry(.55,1.8,7),LV.mat(col,{vertexColors:false,roughness:look==='icicle'?.2:.8,metalness:look==='rivet'?.6:0})); obj.rotation.x=Math.PI; reg(obj);
     const sh=new THREE.Mesh(new THREE.CircleGeometry(.9,20),glowMat(0x000000,{transparent:true,opacity:0,depthWrite:false})); sh.rotation.x=-Math.PI/2; sh.position.set(p.x,top+.03,p.z); reg(sh);
-    const h={x:p.x,z:p.z,top,P,ph,obj,sh,hy:top+12}; HZ.droppers.push(h); B.piece({t:'dropper',x:p.x,z:p.z,top,look});
+    const h={x:p.x,z:p.z,top,P,ph,obj,sh,hy:top+12,look}; HZ.droppers.push(h); B.piece({t:'dropper',x:p.x,z:p.z,top,look});
     B.hzw(B.wpAt(a-1.8,B.c.lat,top,{r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>.55&&u<1.2; }}));
     B.hzw(B.wpAt(a+1.7,B.c.lat,top,{r:.6})); return B; };
   // ---- diver: a bird that hovers high and swoops at you when you pass under it; stomp it at the bottom of the dive

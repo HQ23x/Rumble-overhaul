@@ -12,7 +12,7 @@ LV.build=function(L){ const key=keyOf2(L), def=LV.defs[key]; LV.on=true; LV.key=
   LV.hzClear(); World.sideLimit=1e4; World.length=400;
   const before=new Set(World.root.children);
   const B=LV.Builder(LV.L); def.build(B,LV.L);
-  if(LV.goal) addGoalAt(-LV.goal.z,LV.goal.top); try{ LV.placeBonus&&LV.placeBonus(); }catch(e){ console.warn('[LVX] bonus',e); }
+  if(LV.goal) addGoalAt(-LV.goal.z,LV.goal.top); try{ LV.placeBonus&&LV.placeBonus(); }catch(e){ console.warn('[LVX] bonus',e); } try{ LV.dressObs&&LV.dressObs(); }catch(e){ console.warn('[LVX] obs',e); }
   Game.hintQueue=[];
   LV.keep=new Set(World.root.children.filter(c=>!before.has(c)));
   LV.bounds=LV.walk.reduce((b,w)=>({x0:Math.min(b.x0,w.x0),x1:Math.max(b.x1,w.x1),z0:Math.min(b.z0,w.z0),z1:Math.max(b.z1,w.z1),y0:Math.min(b.y0,w.top),y1:Math.max(b.y1,w.yTop)}),{x0:1e9,x1:-1e9,z0:1e9,z1:-1e9,y0:1e9,y1:-1e9});

@@ -329,6 +329,31 @@ def edge_dress(a, style, cap, bottom, per, base, rnd):
                     a1 = q + V((0, .06, 0)); b1 = q + o + V((0, .1, 0)); c1 = q + o * 2.2; d1 = q + o + V((0, -.06, 0))
                     quad(KIT, a1, b1, c1, d1, lc); quad(KIT, d1, c1, b1, a1, lc)
                 p = q
+    # grass tufts + the odd flower just inside the edge (soft caps only; the walkable centre stays clean)
+    if cap in ('grass', 'moss') and style not in ('metal', 'ice', 'cloud'):
+        gl = [hexc(TH['grass'][1]) * 1.05, hexc(TH['grass'][0]) * 1.2, hexc(TH['moss'][1])]
+        fl_cols = [0xffe36a, 0xff8ab0, 0xffffff, 0xb98cff]
+        for (px, pz, nx, nzv) in per:
+            if rnd.random() > .32: continue
+            bx, bz = px - nx * rnd.uniform(.1, .35), pz - nzv * rnd.uniform(.1, .35)
+            for k in range(rnd.randint(4, 7)):
+                ang = rnd.uniform(0, math.pi); h = rnd.uniform(.18, .46); w = .045
+                ox, oz = bx + rnd.uniform(-.15, .15), bz + rnd.uniform(-.15, .15)
+                dx, dz = math.cos(ang) * w, math.sin(ang) * w; lean = V((rnd.uniform(-.1, .1), 0, rnd.uniform(-.1, .1)))
+                c = rnd.choice(gl) * rnd.uniform(.85, 1.15)
+                KIT.face([KIT.vert(V((ox - dx, top - .02, oz - dz)), c * .7), KIT.vert(V((ox + dx, top - .02, oz + dz)), c * .7), KIT.vert(V((ox, top + h, oz)) + lean, c * 1.15)])
+            if rnd.random() < .12:
+                fc = hexc(rnd.choice(fl_cols)); blob(KIT, V((bx, top + .3, bz)), .07, fc, .6, 0, False)
+                beam(KIT, V((bx, top - .02, bz)), V((bx, top + .28, bz)), .02, gl[1] * .7)
+    # rock outcrops embedded in tall natural pillars so the silhouette is never a plain prism
+    if style in ('rock', 'root') and height > 3.2:
+        for k in range(rnd.randint(1, 3) + int(height / 8)):
+            px, pz, nx, nzv = rnd.choice(per)
+            if nzv < -.5: continue
+            y = top - rnd.uniform(1.4, min(height - .8, 14))
+            r = rnd.uniform(.5, 1.1)
+            c = V((px + nx * r * .25, y, pz + nzv * r * .25))
+            blob(KIT, c, r, colour_for(style, c.x, c.y, c.z, top - y, 0) * .95, .65, .3, True, (0, 0, 0))
     # icicles under snow cornices
     if cap == 'snow':
         for (px, pz, nx, nzv) in per:
@@ -434,7 +459,7 @@ M = 90 if not FAST else 70
 X0, X1, Z0, Z1 = BD['x0'] - M, BD['x1'] + M, BD['z0'] - M, BD['z1'] + M * .6
 hill = [hexc(h) for h in TH['hill']]
 back = TH['back']
-TREE_THEMES = ('jungle', 'marsh', 'frost'); TREES = []
+TREE_THEMES = ('jungle', 'marsh', 'frost', 'temple', 'crystal'); TREES = []
 if back in ('hills', 'cave'):
     st = 3.0 if not FAST else 4.5
     nu = int((X1 - X0) / st); nv = int((Z1 - Z0) / st); ids = {}
@@ -448,13 +473,35 @@ if back in ('hills', 'cave'):
             t = clamp((hgt - FY) / 50); c = mix(hill[0], hill[1], sstep(0, .35, t) + .25 * n) if t < .5 else mix(hill[1], hill[2], (t - .5) * 2)
             if back == 'hills' and TH['cap'] == 'snow' and t > .35: c = mix(c, hexc(0xf4f8fc), .8)
             ids[(i, j)] = BACK.vert((x, hgt, z), c * (.85 + .2 * n))
-            if back == 'hills' and THEME in TREE_THEMES and d > near + 8 and z < BD['z1'] + 4 and t < .55 and hsh(i, j, 9.1) < (.09 if not FAST else .09):
+            if THEME in TREE_THEMES and d > near + 8 and z < BD['z1'] + 4 and t < .55 and hsh(i, j, 9.1) < (.09 if not FAST else .09):
                 TREES.append((x + (hsh(i, j, 2) - .5) * st, hgt - .3, z + (hsh(i, j, 3) - .5) * st, 1.5 + 1.4 * hsh(i, j, 4)))
     for j in range(nv):
         for i in range(nu): BACK.face([ids[(i, j)], ids[(i, j + 1)], ids[(i + 1, j + 1)], ids[(i + 1, j)]])
     # tree silhouettes on the hills: round crowns (jungle / marsh) or snowy pines (frost)
     trk = hexc(0x4a3424)
     for (x, y, z, s) in TREES:
+        if THEME == 'crystal':
+            if hsh(x, z, 5) < .55: crystals(GLOW, x, y + .3, z, 3 + int(hsh(x, z) * 4), random.Random(int(x * 7 + z)), 2.2 * s)
+            continue
+        if THEME == 'temple':
+            k = hsh(x, z, 6)
+            if k < .25:      # step pyramid
+                for j in range(5):
+                    w2 = (5 - j) * 1.6 * s; cube(BACK, x - w2, x + w2, y - 1 + j * 1.4 * s, y + (j + 1) * 1.4 * s, z - w2, z + w2, mix(hill[1], hill[2], j / 5) * .95, 0, (0, 0, 0))
+            elif k < .55:    # a row of columns with a lintel
+                for j in range(4): beam(BACK, V((x + j * 1.6 * s, y - .5, z)), V((x + j * 1.6 * s, y + 4.5 * s, z)), .6 * s, hill[2] * .95)
+                cube(BACK, x - .5 * s, x + 5.3 * s, y + 4.5 * s, y + 5.2 * s, z - .5 * s, z + .5 * s, hill[2], 0, (0, 0, 0))
+            elif k < .7:     # obelisk
+                prism_ = [BACK.vert(V((x + dx * .7 * s, y - .5, z + dz * .7 * s)), hill[1]) for dx, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                top_ = [BACK.vert(V((x + dx * .45 * s, y + 7 * s, z + dz * .45 * s)), hill[2]) for dx, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                for j in range(4): BACK.face([prism_[j], prism_[(j + 1) % 4], top_[(j + 1) % 4], top_[j]])
+                cone(BACK, V((x, y + 7 * s, z)), .64 * s, 1.2 * s, hexc(0xe8c860), 4)
+            else:            # palm
+                beam(BACK, V((x, y, z)), V((x + .6 * s, y + 4 * s, z)), .3 * s, hexc(0x8a6a44))
+                for j in range(6):
+                    t = j * math.pi / 3; tip = V((x + .6 * s + math.cos(t) * 2.4 * s, y + 3.2 * s, z + math.sin(t) * 2.4 * s))
+                    quad(BACK, V((x + .6 * s, y + 4.1 * s, z)), V((x + .6 * s, y + 4.1 * s, z)) + V((-math.sin(t) * .5 * s, 0, math.cos(t) * .5 * s)), tip, V((x + .6 * s, y + 4.1 * s, z)) + V((math.sin(t) * .5 * s, 0, -math.cos(t) * .5 * s)), hexc(0x5a8a2a))
+            continue
         if THEME == 'frost':
             g = hexc(0x2f4a3e) * (.8 + .3 * hsh(x, z)); sn = hexc(0xeef4fa)
             beam(BACK, V((x, y, z)), V((x, y + 1.2 * s, z)), .3 * s, trk)
@@ -467,52 +514,113 @@ if back in ('hills', 'cave'):
             blob(BACK, V((x, y + hgt_t + 1.0 * s, z)), 1.9 * s, g, .8, .3)
             blob(BACK, V((x + .9 * s, y + hgt_t + .3 * s, z + .5 * s)), 1.3 * s, g * 1.1, .8, .3)
 elif back == 'city' or back == 'spires':
-    rr = random.Random(3); x = X0
+    rr = random.Random(3); gcol = hexc(TH.get('glow', 0xffd070))
+    def prism(mb, cx, cz, y0, y1, r0, r1, n, col, jit=0., rot=0.):
+        a = [rot + k * 2 * math.pi / n for k in range(n)]
+        lo = [mb.vert(V((cx + math.cos(t) * r0 * (1 + jit * (hsh(cx, t) - .5)), y0, cz + math.sin(t) * r0 * (1 + jit * (hsh(cz, t) - .5)))), col * .72) for t in a]
+        hi = [mb.vert(V((cx + math.cos(t) * r1 * (1 + jit * (hsh(t, cz) - .5)), y1, cz + math.sin(t) * r1 * (1 + jit * (hsh(t, cx) - .5)))), col * 1.05) for t in a]
+        for k in range(n): j = (k + 1) % n; mb.face([lo[k], lo[j], hi[j], hi[k]])
+        mb.face(hi[::-1]); return hi
+    def windows(x0, x1, y0, y1, zf, rate):
+        y = y0 + 1.6
+        while y < y1 - 1.4:
+            x = x0 + .7
+            while x < x1 - .9:
+                if rr.random() < rate: cube(GLOW, x, x + .6, y, y + 1.0, zf, zf + .06, gcol * rr.uniform(.45, 1.0), 0, (1, 0, 0))
+                x += 1.35
+            y += 3.0
+    def building(cx, cz, w, h, c, d):
+        tiers = [(w, h * (.55 if h > 14 else 1))]
+        if h > 14: tiers.append((w * .74, h * .85))
+        if h > 26 and rr.random() < .6: tiers.append((w * .48, h))
+        y0 = FY - 2
+        for k, (tw, ty) in enumerate(tiers):
+            yt = FY + ty
+            cube(BACK, cx - tw / 2, cx + tw / 2, y0, yt, cz - tw / 2, cz + tw / 2, c * (1 - .06 * k), 0, (0, 0, 0))
+            cube(BACK, cx - tw / 2 - .25, cx + tw / 2 + .25, yt - .35, yt, cz - tw / 2 - .25, cz + tw / 2 + .25, c * .62, 0, (0, 0, 0))   # cornice
+            if d < 95: windows(cx - tw / 2, cx + tw / 2, max(y0, FY), yt, cz + tw / 2 + .01, .38)
+            y0 = yt
+        tw = tiers[-1][0]; yt = y0
+        if THEME == 'clock':
+            if rr.random() < .14:      # clock tower: shaft, glowing face, spire
+                th = rr.uniform(8, 14); cube(BACK, cx - 1.3, cx + 1.3, yt, yt + th, cz - 1.3, cz + 1.3, c * .9, 0, (0, 0, 0))
+                ring = [GLOW.vert(V((cx + math.cos(t) * 1.05, yt + th - 1.6 + math.sin(t) * 1.05, cz + 1.32)), gcol) for t in [k * math.pi / 8 for k in range(16)]]
+                cen = GLOW.vert(V((cx, yt + th - 1.6, cz + 1.32)), gcol * 1.2)
+                for k in range(16): GLOW.face([ring[k], ring[(k + 1) % 16], cen])
+                cone(BACK, V((cx, yt + th, cz)), 1.9, 4.5, hexc(0x3e4a5a), 4, hexc(0xd8a848))
+            else:
+                rc = hexc(rr.choice((0x8a3a2e, 0x6a3a40, 0x3e4a5a))) * rr.uniform(.85, 1.1); rh = tw * rr.uniform(.35, .6); e = .35
+                A = V((cx - tw / 2 - e, yt, cz - tw / 2 - e)); Bq = V((cx + tw / 2 + e, yt, cz - tw / 2 - e)); C = V((cx + tw / 2 + e, yt, cz + tw / 2 + e)); Dq = V((cx - tw / 2 - e, yt, cz + tw / 2 + e))
+                R0 = V((cx - tw / 2 - e, yt + rh, cz)); R1 = V((cx + tw / 2 + e, yt + rh, cz))
+                quad(BACK, A, Bq, R1, R0, rc * .85); quad(BACK, Dq, R0, R1, C, rc)
+                BACK.face([BACK.vert(A, c), BACK.vert(R0, c), BACK.vert(Dq, c)]); BACK.face([BACK.vert(Bq, c), BACK.vert(C, c), BACK.vert(R1, c)])
+                if rr.random() < .45: cube(BACK, cx + tw * .18, cx + tw * .18 + .7, yt, yt + rh + 1.2, cz - .35, cz + .35, c * .8, 0, (0, 0, 0))
+        else:
+            r = rr.random()
+            if r < .35:        # sawtooth workshop roof
+                n = max(2, int(tw / 1.8)); s = tw / n
+                for k in range(n):
+                    xa = cx - tw / 2 + k * s
+                    quad(BACK, V((xa, yt, cz - tw / 2)), V((xa, yt + 1.6, cz - tw / 2)), V((xa, yt + 1.6, cz + tw / 2)), V((xa, yt, cz + tw / 2)), c * .8)
+                    quad(BACK, V((xa, yt + 1.6, cz - tw / 2)), V((xa + s, yt, cz - tw / 2)), V((xa + s, yt, cz + tw / 2)), V((xa, yt + 1.6, cz + tw / 2)), c * .95)
+            elif r < .7:       # smokestacks with a glowing band
+                for k in range(rr.randint(1, 2)):
+                    sr = rr.uniform(.5, .9); sh = rr.uniform(6, 14); sx = cx + rr.uniform(-tw / 4, tw / 4)
+                    prism(BACK, sx, cz, yt - .5, yt + sh, sr * 1.15, sr, 10, c * .7)
+                    cube(GLOW, sx - sr - .05, sx + sr + .05, yt + sh - 1.4, yt + sh - .9, cz - sr - .05, cz + sr + .05, gcol, 0, (1, 0, 0))
+            else:              # water tank on legs
+                for (lx, lz) in ((-1, -1), (1, -1), (1, 1), (-1, 1)): beam(BACK, V((cx + lx * .9, yt, cz + lz * .9)), V((cx + lx * .9, yt + 2.2, cz + lz * .9)), .14, c * .5)
+                prism(BACK, cx, cz, yt + 2.2, yt + 4.4, 1.3, 1.3, 12, c * .85); cone(BACK, V((cx, yt + 4.4, cz)), 1.4, .9, c * .7, 12)
+            if rr.random() < .5: beam(BACK, V((cx + tw * .3, FY - 2, cz + tw / 2 + .25)), V((cx + tw * .3, yt, cz + tw / 2 + .25)), .35, c * .55)
     for gx in range(int((X1 - X0) / 9)):
         for gz in range(int((Z1 - Z0) / 9)):
             cx = X0 + gx * 9 + rr.uniform(-1.5, 1.5); cz = Z0 + gz * 9 + rr.uniform(-1.5, 1.5)
             d = dist_walk(cx, cz)
             if d < 26 or cz > BD['z1'] + 6: continue
-            if back == 'city' and rr.random() < .5: continue
             if back == 'city':
-                w = rr.uniform(4, 7.5); h = (BD['y1'] - FY) * rr.uniform(.3, 1.1) + sstep(26, 90, d) * 30
-                c = hill[rr.randint(0, 2)] * rr.uniform(.8, 1.05)
-                cube(BACK, cx - w / 2, cx + w / 2, FY - 2, FY + h, cz - w / 2, cz + w / 2, c, 0, (0, 0, 0))
-                yt = FY + h
-                if THEME == 'clock':       # a pitched tile roof
-                    rc = hexc(rr.choice((0x8a3a2e, 0x6a3a40, 0x3e4a5a))) * rr.uniform(.85, 1.1); rh = w * rr.uniform(.35, .6); e = .35
-                    A = V((cx - w / 2 - e, yt, cz - w / 2 - e)); Bq = V((cx + w / 2 + e, yt, cz - w / 2 - e)); C = V((cx + w / 2 + e, yt, cz + w / 2 + e)); Dq = V((cx - w / 2 - e, yt, cz + w / 2 + e))
-                    R0 = V((cx - w / 2 - e, yt + rh, cz)); R1 = V((cx + w / 2 + e, yt + rh, cz))
-                    quad(BACK, A, Bq, R1, R0, rc * .85); quad(BACK, Dq, R0, R1, C, rc)
-                    BACK.face([BACK.vert(A, c), BACK.vert(R0, c), BACK.vert(Dq, c)]); BACK.face([BACK.vert(Bq, c), BACK.vert(C, c), BACK.vert(R1, c)])
-                    if rr.random() < .4: cube(BACK, cx + w * .15, cx + w * .15 + .7, yt, yt + rh + 1.2, cz - .35, cz + .35, c * .8, 0, (0, 0, 0))
-                elif THEME == 'factory' and rr.random() < .45:   # a smokestack with a glowing band
-                    sr = rr.uniform(.5, .9); sh = rr.uniform(6, 14)
-                    beam(BACK, V((cx, yt - .5, cz)), V((cx, yt + sh, cz)), sr * 2, c * .7)
-                    cube(GLOW, cx - sr - .05, cx + sr + .05, yt + sh - 1.2, yt + sh - .8, cz - sr - .05, cz + sr + .05, hexc(TH.get('glow', 0xff7a20)), 0, (1, 0, 0))
-                # lit windows band
-                for k in range(int(h / 3.2)):
-                    if rr.random() < .45:
-                        y = FY + 2 + k * 3.2; gc = hexc(TH.get('glow', 0xffd070)) * rr.uniform(.5, 1)
-                        cube(GLOW, cx - w / 2 + .5, cx + w / 2 - .5, y, y + .7, cz + w / 2, cz + w / 2 + .05, gc, 0, (1, 0, 0))
-            else:
-                if rr.random() < .55: continue
-                r = rr.uniform(2, 5); h = (BD['y1'] - FY) * rr.uniform(.4, 1.3) + sstep(26, 90, d) * 25
-                base = [V((cx + math.cos(k * math.pi / 3) * r, FY - 2, cz + math.sin(k * math.pi / 3) * r)) for k in range(6)]
-                tp = V((cx + rr.uniform(-1, 1), FY + h, cz + rr.uniform(-1, 1)))
-                c = hill[rr.randint(0, 2)]
-                ib = [BACK.vert(p, c * .7) for p in base]; it = BACK.vert(tp, c * 1.1)
-                for k in range(6): BACK.face([ib[k], ib[(k + 1) % 6], it])
-    # ground under the city / spires
+                if rr.random() < .5: continue
+                w = rr.uniform(4.5, 8); h = (BD['y1'] - FY) * rr.uniform(.3, 1.1) + sstep(26, 90, d) * 30
+                building(cx, cz, w, h, hill[rr.randint(0, 2)] * rr.uniform(.8, 1.05), d)
+            elif THEME == 'citadel' and rr.random() < .3:     # castle towers with crenellations, glowing slits and a roof
+                if rr.random() < .4: continue
+                r = rr.uniform(1.8, 3.2); h = (BD['y1'] - FY) * rr.uniform(.5, 1.2) + sstep(26, 90, d) * 20; c = hill[rr.randint(1, 2)]
+                prism(BACK, cx, cz, FY - 2, FY + h, r * 1.1, r, 10, c)
+                for k in range(0, 10, 2):
+                    t = k * 2 * math.pi / 10
+                    cube(BACK, cx + math.cos(t) * r - .35, cx + math.cos(t) * r + .35, FY + h, FY + h + .9, cz + math.sin(t) * r - .35, cz + math.sin(t) * r + .35, c, 0, (0, 0, 0))
+                for k in range(int(h / 5)): cube(GLOW, cx - .15, cx + .15, FY + 3 + k * 5, FY + 4.4 + k * 5, cz + r - .05, cz + r + .05, gcol, 0, (1, 0, 0))
+                cone(BACK, V((cx, FY + h + .9, cz)), r * 1.15, r * 1.6, hexc(0x2a1e24), 10, hexc(0x5a2030))
+            else:              # jagged basalt spire: stacked, leaning, lumpy segments with glowing cracks
+                if rr.random() < .5: continue
+                r = rr.uniform(2, 4.6); h = (BD['y1'] - FY) * rr.uniform(.4, 1.3) + sstep(26, 90, d) * 25
+                c = hill[rr.randint(0, 2)]; y = FY - 2; px, pz = cx, cz; segs = rr.randint(3, 5)
+                for k in range(segs):
+                    y1 = y + (FY + h - y) / (segs - k) * rr.uniform(.8, 1.1); r1 = r * (1 - (k + 1) / (segs + 1.5))
+                    nx_, nz_ = px + rr.uniform(-.6, .6), pz + rr.uniform(-.6, .6)
+                    prism(BACK, px, pz, y, y1, r, r1 * 1.08, 7, c * rr.uniform(.85, 1.1), .35, rr.uniform(0, 1))
+                    if k < segs - 1 and rr.random() < .6:
+                        cube(GLOW, px - r1 * .9, px + r1 * .9, y1 - .25, y1 - .05, pz + r1 * .55, pz + r1 * .95, gcol * .9, 0, (1, 0, 0))
+                    y, r, px, pz = y1, r1, nx_, nz_
+                cone(BACK, V((px, y, pz)), r * 1.05, r * 2.4, c * 1.1, 7)
     cube(BACK, X0, X1, FY - 3, FY - 1.9, Z0, Z1, hill[0] * .6, 0, (0, 0, 0))
 elif back == 'islands':
     rr = random.Random(5)
-    for i in range(26):
-        ang = rr.uniform(0, math.pi * 2); R = rr.uniform(45, 110)
+    for i in range(30):
+        ang = rr.uniform(0, math.pi * 2); R = rr.uniform(45, 115)
         cx = (BD['x0'] + BD['x1']) / 2 + math.cos(ang) * R; cz = (BD['z0'] + BD['z1']) / 2 + math.sin(ang) * R
         if cz > BD['z1'] + 4 or dist_walk(cx, cz) < 30: continue
         s = rr.uniform(3, 9); top = BD['y0'] + rr.uniform(-12, 22)
         pillar(BACK, dict(x0=cx - s, x1=cx + s, z0=cz - s * .8, z1=cz + s * .8, top=top), 'rock', 'grass', None)
+        g = hexc(TH['grass'][0]); trk = hexc(0x6a4a2e)
+        for k in range(rr.randint(1, 4)):
+            tx, tz = cx + rr.uniform(-s * .6, s * .6), cz + rr.uniform(-s * .5, s * .5); ts = rr.uniform(.8, 1.6)
+            beam(BACK, V((tx, top - .2, tz)), V((tx, top + 2.4 * ts, tz)), .3 * ts, trk)
+            blob(BACK, V((tx, top + 3.2 * ts, tz)), 1.5 * ts, g * rr.uniform(.8, 1.15), .85, .3)
+        for k in range(rr.randint(2, 5)):
+            blob(BACK, V((cx + rr.uniform(-s * .8, s * .8), top + .2, cz + rr.uniform(-s * .6, s * .6))), rr.uniform(.5, 1.0), g * 1.15, .6, .3)
+        if rr.random() < .35:
+            wx = cx + rr.uniform(-s * .5, s * .5); wz = cz + s * .8
+            quad(GLOW, V((wx - .6, top - .1, wz + .05)), V((wx + .6, top - .1, wz + .05)), V((wx + .4, top - s * 1.4, wz + .4)), V((wx - .4, top - s * 1.4, wz + .4)), hexc(0xcfeaff) * .5)
 
 # floor plane (water / lava / sand / ice / swamp / pit)
 FLOOR = MB()
@@ -662,7 +770,10 @@ def kit_pieces():
     mb = MB(); w = 3.0; x = -w / 2
     while x < w / 2 - .05:
         pw = min(w / 2 - x, rr.uniform(.38, .5)); c = rr.choice(W) * rr.uniform(1.15, 1.3)
-        cube(mb, x + .02, x + pw - .02, -.16 - rr.uniform(0, .03), 0, -2 + rr.uniform(0, .1), 2 - rr.uniform(0, .1), c); x += pw
+        cube(mb, x + .02, x + pw - .02, -.16 - rr.uniform(0, .03), 0, -2 + rr.uniform(0, .1), 2 - rr.uniform(0, .1), c)
+        for zz in (-1.4, 1.4):          # nail heads over the cross battens
+            cube(mb, x + pw / 2 - .035, x + pw / 2 + .035, -.005, .012, zz - .035, zz + .035, hexc(0x3a3632))
+        x += pw
     for zz in (-1.4, 1.4): cube(mb, -w / 2, w / 2, -.34, -.16, zz - .1, zz + .1, W[2] * .6)
     obs.append(to_object('K_Plank', mb, ['Kit', 'Wet']))
     mb = MB(); c = W[0]

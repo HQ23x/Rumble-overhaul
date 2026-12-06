@@ -536,7 +536,7 @@ if(!window.THREE){
 <script>
 /* Asset cache-busting: every assets/ request gets ?v=ASSET_VER, so a new build never reuses an old cached model.
    Bump ASSET_VER whenever a file in assets/ changes. */
-window.ASSET_VER='2026-12-08i';
+window.ASSET_VER='2026-12-08k';
 // track model downloads so boot can wait for them (no old built-in shapes flashing on the home screen)
 window.ASSETS={done:false,loaded:0,total:0}; THREE.DefaultLoadingManager.onProgress=(u,l,t)=>{ ASSETS.loaded=l; ASSETS.total=t; }; THREE.DefaultLoadingManager.onLoad=()=>{ ASSETS.done=true; };
 THREE.DefaultLoadingManager.setURLModifier(u=>(/^(\.\/)?assets\//.test(u)&&u.indexOf('?')<0)?u+'?v='+window.ASSET_VER:u);
@@ -17595,11 +17595,31 @@ function artMesh(name){ const sc=ART.cur; const o=sc&&sc.getObjectByName(name); 
 function artApply(sc){ if(!sc||!LV.on) return; ART.cur=sc; LV.fallback.forEach(m=>m.visible=false);
   const g=new THREE.Group(); ['LV_Back','LV_Rocks','LV_Kit','LV_Glow','LV_Foam'].forEach(n=>{ const o=sc.getObjectByName(n); if(o) g.add(o.clone()); });
   g.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; if(o.isMesh){ o.receiveShadow=true; o.castShadow=!/Back|Glow|Foam/.test(o.name+(o.parent&&o.parent.name)); } });
-  g.traverse(o=>{ if(o.isMesh&&/LV_Rocks|LV_Kit/.test(o.name+(o.parent&&o.parent.name))) detailMat(o.material); });
+  g.traverse(o=>{ if(o.isMesh&&/LV_Rocks|LV_Kit/.test(o.name+(o.parent&&o.parent.name))) detailMat(o.material); if(o.isMesh&&/LV_Floor/.test(o.name+(o.parent&&o.parent.name))) floorMat(o); });
   reg(g); LV.artOn=true;
   // swap the moving parts' fallback visuals for the kit pieces
   LV.kitSwaps.forEach(f=>{ try{ f(); }catch(e){ console.warn('[LVX] kit',e); } }); }
 LV.artMesh=artMesh;
+/* living floor: water ripples + sparkle, lava pulses (world-space scrolling noise, time from onBeforeRender) */
+function floorMat(o){ const m0=Array.isArray(o.material)?o.material[0]:o.material; if(!m0) return; const m=m0.clone(); o.material=m;
+  const lava=m.emissive&&(m.emissive.r+m.emissive.g+m.emissive.b)>.05; const uT={value:0};
+  o.onBeforeRender=()=>{ uT.value=performance.now()/1000; };
+  m.onBeforeCompile=sh=>{ sh.uniforms.lvT=uT;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
+varying vec3 vFlP;`).replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+vFlP=(modelMatrix*vec4(transformed,1.0)).xyz;`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vFlP; uniform float lvT;
+float flH(vec2 p){ p=mod(p,289.0); return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float flV(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(flH(i),flH(i+vec2(1.0,0.0)),f.x),mix(flH(i+vec2(0.0,1.0)),flH(i+vec2(1.0,1.0)),f.x),f.y); }
+float flN(vec2 p){ return flV(p+vec2(lvT*.35,lvT*.21))*.5+flV(p*2.3-vec2(lvT*.27,-lvT*.33))*.35+flV(p*5.1+vec2(-lvT*.6,lvT*.4))*.15; }`)
+      .replace('#include <map_fragment>',`#include <map_fragment>
+float flv=flN(vFlP.xz*`+(lava?'.22':'.35')+`); float flr=smoothstep(.42,.5,flv)-smoothstep(.5,.58,flv);`+(lava?`
+diffuseColor.rgb*=.75+.5*flv;`:`
+diffuseColor.rgb*=.82+.3*flv; diffuseColor.rgb+=vec3(.55,.65,.7)*flr*.35+vec3(1.0)*smoothstep(.78,.86,flv)*.25;`))
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>`+(lava?`
+totalEmissiveRadiance*=.55+1.1*smoothstep(.3,.75,flv)+.6*flr;`:''));
+  }; m.needsUpdate=true; }
 /* close-up grain for the baked level art: two octaves of triplanar value noise in world space (the bake is ~16 px/m) */
 function detailMat(m){ (Array.isArray(m)?m:[m]).forEach(mm=>{ if(!mm||mm.userData.lvDetail) return; mm.userData.lvDetail=true;
   mm.onBeforeCompile=sh=>{
@@ -17979,7 +17999,7 @@ const B0=LV.Builder; LV.Builder=function(L){ const B=B0(L);
     const look=o.look||'icicle'; const col=look==='icicle'?0xcfeeff:look==='rock'?0x8a7a6a:0x9a9aa8;
     const obj=new THREE.Mesh(new THREE.ConeGeometry(.55,1.8,7),LV.mat(col,{vertexColors:false,roughness:look==='icicle'?.2:.8,metalness:look==='rivet'?.6:0})); obj.rotation.x=Math.PI; reg(obj);
     const sh=new THREE.Mesh(new THREE.CircleGeometry(.9,20),glowMat(0x000000,{transparent:true,opacity:0,depthWrite:false})); sh.rotation.x=-Math.PI/2; sh.position.set(p.x,top+.03,p.z); reg(sh);
-    const h={x:p.x,z:p.z,top,P,ph,obj,sh,hy:top+12}; HZ.droppers.push(h); B.piece({t:'dropper',x:p.x,z:p.z,top,look});
+    const h={x:p.x,z:p.z,top,P,ph,obj,sh,hy:top+12,look}; HZ.droppers.push(h); B.piece({t:'dropper',x:p.x,z:p.z,top,look});
     B.hzw(B.wpAt(a-1.8,B.c.lat,top,{r:.5,c:()=>{ const u=per(LV.t,ph,P); return u>.55&&u<1.2; }}));
     B.hzw(B.wpAt(a+1.7,B.c.lat,top,{r:.6})); return B; };
   // ---- diver: a bird that hovers high and swoops at you when you pass under it; stomp it at the bottom of the dive
@@ -18172,6 +18192,42 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
     LV.bonusInfo={lines,crates,pads}; };
 })();
 
+/* ---- lvx_obstacles.js ---- */
+// ---------------- Blender obstacle kit (assets/models/props/lvx_obstacles.glb, tools/blender/obstacle_kit.py) ----------------
+// After every LVX build the code-built hazard visuals are dressed with the kit models: the original meshes keep their
+// transforms and animation (the mechanics move them), only their own drawing is hidden and a kit clone rides as a child.
+(function(){ const LV=window.LVX; const HZ=LV.HZ;
+  const KIT={ready:false,parts:{}}; LV.OBS=KIT;
+  const INV=new THREE.MeshBasicMaterial({visible:false}); INV.userData.rr44=true;
+  function load(){ if(!THREE.GLTFLoader){ setTimeout(load,500); return; }
+    new THREE.GLTFLoader().load('assets/models/props/lvx_obstacles.glb',g=>{
+      g.scene.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; o.userData.rr44=true; o.userData.rr44Skinned=true;
+        (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ m.userData.rr44=true; if(/Glow|Eye/.test(m.name)) m.toneMapped=false; }); } });
+      g.scene.children.forEach(o=>{ if(/^O_/.test(o.name)) KIT.parts[o.name]=o; });
+      KIT.ready=true; if(LV.on) try{ LV.dressObs(); }catch(e){ console.warn('[LVX] obs',e); } },undefined,()=>{ KIT.failed=true; }); }
+  load();
+  const get=n=>{ const s=KIT.parts[n]; if(!s) return null; const c=s.clone(); c.position.set(0,0,0); c.rotation.set(0,0,0); c.scale.set(1,1,1);
+    c.traverse(o=>{ o.userData.lvx=true; o.userData.rr44=true; o.userData.rr44Skinned=true; }); return c; };
+  const hide=m=>{ if(m&&m.isMesh) m.material=INV; };
+  const wrap=(host,n,fn)=>{ if(!host||host.userData.lvObs) return null; const c=get(n); if(!c) return null; host.userData.lvObs=true; if(fn) fn(c); host.add(c); return c; };
+  LV.dressObs=function(){ if(!KIT.ready||!LV.on) return; const th=(LV.L&&LV.L.theme)||'jungle';
+    const soft=/jungle|marsh|crystal/.test(th), heavy=/factory|clock|core|citadel/.test(th);
+    HZ.springs.forEach(s=>{ const base=s.cap.parent&&s.cap.parent.children[0]; const k=soft?'Mush':'Pad';
+      if(base&&base!==s.cap&&wrap(base,'O_SpringBase_'+k)) hide(base); if(wrap(s.cap,'O_SpringCap_'+k)) hide(s.cap); });
+    HZ.buttons.forEach(b=>{ const base=b.cap.parent&&b.cap.parent.children[0]; if(base&&base!==b.cap&&wrap(base,'O_ButtonBase')) hide(base); });
+    HZ.fire.forEach(h=>{ if(h.vent&&wrap(h.mesh,'O_Vent')) hide(h.vent);
+      if(h.fl&&!h.fl.userData.lvCore){ h.fl.userData.lvCore=true; const core=new THREE.Mesh(new THREE.ConeGeometry(.28,2.6,10,1,true),new THREE.MeshBasicMaterial({color:0xfff0a0,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false})); core.material.userData.rr44=true; core.position.y=-.35; h.fl.add(core); } });
+    HZ.spikes.forEach(h=>{ h.sp.children.forEach(c=>{ if(wrap(c,'O_Spike')) hide(c); }); });
+    HZ.crusher.forEach(h=>{ const blk=h.g.children[0]; if(h.g.userData.lvObs) return; const c=get(heavy?'O_Crusher_Metal':'O_Crusher_Stone'); if(!c) return;
+      c.position.set((h.r.x0+h.r.x1)/2,0,(h.r.z0+h.r.z1)/2); c.scale.set((h.r.x1-h.r.x0)/2.2,1,(h.r.z1-h.r.z0)/2.2); h.g.add(c); h.g.userData.lvObs=true; hide(blk); });
+    HZ.blades.forEach(h=>{ if(h.piv.userData.lvObs) return; const c=get('O_Ram'); if(!c) return; if(h.ax==='x') c.rotation.y=Math.PI/2;
+      h.piv.children.slice().forEach(hide); h.piv.add(c); h.piv.userData.lvObs=true; });
+    HZ.rollers.forEach(h=>{ if(h.look!=='log'&&h.look!=='barrel') return; wrap(h.vis,h.look==='barrel'?'O_Barrel':'O_Log',c=>c.scale.set(h.rad,h.len,h.rad))&&hide(h.vis); });
+    HZ.orbits.forEach(h=>{ if(wrap(h.hub,'O_Gear')) hide(h.hub); if(wrap(h.arm,'O_Arm',c=>c.scale.set(1,h.R,1))) hide(h.arm); });
+    HZ.droppers.forEach(d=>{ const n=d.look==='icicle'?'O_Icicle':d.look==='rivet'?'O_Rivet':'O_Stalactite'; if(wrap(d.obj,n)) hide(d.obj); });
+  };
+})();
+
 /* ---- lvx_run.js ---- */
 // ---------------- LVX runtime: build hook, camera, checkpoints, respawn, finish, bot, art export ----------------
 (function(){
@@ -18187,7 +18243,7 @@ LV.build=function(L){ const key=keyOf2(L), def=LV.defs[key]; LV.on=true; LV.key=
   LV.hzClear(); World.sideLimit=1e4; World.length=400;
   const before=new Set(World.root.children);
   const B=LV.Builder(LV.L); def.build(B,LV.L);
-  if(LV.goal) addGoalAt(-LV.goal.z,LV.goal.top); try{ LV.placeBonus&&LV.placeBonus(); }catch(e){ console.warn('[LVX] bonus',e); }
+  if(LV.goal) addGoalAt(-LV.goal.z,LV.goal.top); try{ LV.placeBonus&&LV.placeBonus(); }catch(e){ console.warn('[LVX] bonus',e); } try{ LV.dressObs&&LV.dressObs(); }catch(e){ console.warn('[LVX] obs',e); }
   Game.hintQueue=[];
   LV.keep=new Set(World.root.children.filter(c=>!before.has(c)));
   LV.bounds=LV.walk.reduce((b,w)=>({x0:Math.min(b.x0,w.x0),x1:Math.max(b.x1,w.x1),z0:Math.min(b.z0,w.z0),z1:Math.max(b.z1,w.z1),y0:Math.min(b.y0,w.top),y1:Math.max(b.y1,w.yTop)}),{x0:1e9,x1:-1e9,z0:1e9,z1:-1e9,y0:1e9,y1:-1e9});

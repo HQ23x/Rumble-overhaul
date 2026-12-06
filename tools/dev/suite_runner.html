@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><title>LVX suite runner</title>
+<style>html,body{margin:0;background:#000}iframe{border:0;width:844px;height:390px}</style></head><body>
+<!-- Dev only. Runs the LVX bot suite in a page nobody needs to look at (e.g. headless Edge) and writes progress to
+     tools/dev/out/suite_result.json through tools/dev/serve.mjs (POST /__save). Optional ?keys=1-1,2-1, ?perf=1, ?out=name.json -->
+<iframe id="g"></iframe><script>document.getElementById("g").src="../../index.html"+(location.search.includes("nobump")?"?nobump=1":"");</script>
+<script>
+const q=new URLSearchParams(location.search), here=location.pathname.replace(/[^/]*$/,'').slice(1), out=here+'out/'+(q.get('out')||'suite_result.json');
+const save=o=>fetch('/__save?path='+encodeURIComponent(out),{method:'POST',body:JSON.stringify(o,null,1)}).catch(()=>{});
+let frames=0; (function f(){ frames++; requestAnimationFrame(f); })();
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{ try{
+  const w=document.getElementById('g').contentWindow; const t0=Date.now();
+  for(let i=0;i<120;i++){ await sleep(500); try{ if(w.LVX&&w.LVX.OBS&&w.LVX.OBS.ready&&w.eval('typeof Game')!=='undefined') break; }catch(_){} }
+  await sleep(3000);
+  const keys=q.get('keys')?q.get('keys').split(','):Object.keys(w.LVX.defs);
+  if(q.get('perf')){ /* perf mode: per level fps over 4 s + draw calls / triangles of the scene pass */
+    const fps=async ms=>{ const f0=frames,t=Date.now(); await sleep(ms); return +((frames-f0)*1000/(Date.now()-t)).toFixed(1); };
+    const ren=w.eval('renderer'), scn=()=>w.eval('scene'); const R=ren.render.bind(ren); const rows=[];
+    for(const k of keys){ w.eval('Game').start(w.LVX.idx(k)); await sleep(4000); let mx={calls:0,tris:0};
+      ren.render=function(sc,c){ R(sc,c); if(sc===scn()){ const i=ren.info.render; if(i.calls>mx.calls) mx={calls:i.calls,tris:i.triangles}; } };
+      const f=await fps(4000); ren.render=R; rows.push({k,fps:f,calls:mx.calls,tris:mx.tris,tier:w.eval('GFX.tier')}); save({status:'perf',rows}); }
+    save({status:'done',rows}); return; }
+  save({status:'starting',keys}); w.LVX.suite(keys);
+  let lastF=frames, lastT=Date.now();
+  while(true){ await sleep(10000);
+    const fps=((frames-lastF)/((Date.now()-lastT)/1000)).toFixed(1); lastF=frames; lastT=Date.now();
+    let res={}; try{ res=JSON.parse(JSON.stringify(w.LVX.results||{})); }catch(e){ res={err:String(e)}; }
+    const done=keys.every(k=>res[k]&&res[k]!=='running');
+    save({status:done?'done':'running',elapsed:((Date.now()-t0)/1000)|0,fps,results:res,stat:(()=>{ try{ return w.LVX.stat(); }catch(_){ return null; } })()});
+    if(done) break; if(Date.now()-t0>60*60*1000){ save({status:'timeout',results:res}); break; } }
+}catch(e){ save({status:'error',err:String(e&&e.stack||e)}); } })();
+</script></body></html>

@@ -113,7 +113,7 @@ LV.artLoadFn=(key,cb)=>LV.artLoad(key,cb);   /* the loader lives in lvx_core.js 
 /* LV.artApply lives in lvx_core.js (detail shader, living floor, foam, section split). An older copy here overrode it until 2026-12-06. */
 LV.manifest=()=>{ const r=v=>typeof v==='number'?Math.round(v*100)/100:v; const cl=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,r(v)]));
   return {key:LV.key,theme:LV.L.theme,pieces:LV.pieces.map(cl),walk:LV.walk.map(w=>[w.x0,w.x1,w.z0,w.z1,w.top,w.yTop].map(r)),zones:LV.zones.map(z=>({x0:r(z.x0),x1:r(z.x1),z0:r(z.z0),z1:r(z.z1),y:r(z.y),dir:z.dir})),bounds:cl(LV.bounds),dress:LV.L.dressSpec||null}; };
-LV.saveManifest=async()=>{ const m=LV.manifest(); const res=await fetch('/__save?path=overhaul/tools/blender/data/lv_'+m.key+'.json',{method:'POST',body:JSON.stringify(m)}); return res.status; };
+LV.saveManifest=async()=>{ const m=LV.manifest(); const res=await fetch('/__save?path='+location.pathname.replace(/[^/]*$/,'').slice(1)+'tools/blender/data/lv_'+m.key+'.json',{method:'POST',body:JSON.stringify(m)}); return res.status; };
 
 // ---------------- the bot (dev): drives real key events along LV.route ----------------
 LV.bot=(function(){ const held=new Set(); const kd=c=>{ if(held.has(c)) return; held.add(c); window.dispatchEvent(new KeyboardEvent('keydown',{code:c,key:c,bubbles:true})); };

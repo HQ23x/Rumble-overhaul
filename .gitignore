@@ -1,0 +1,25 @@
+# dev output (bot suite / perf runs)
+tools/dev/out/
+
+# local-only notes and scratch
+CLAUDE.md
+*.log
+*.tmp
+node_modules/
+.DS_Store
+Thumbs.db
+
+# Blender backups
+*.blend1
+*.blend2
+
+# kept out on purpose (unused / previews)
+assets/levels/level_1-1_preview.png
+assets/levels/level_test_preview.png
+assets/models/enemies/boar_old.glb
+assets/models/nature/arena_kit_a.glb
+assets/models/nature/arena_kit_b.glb
+assets/models/nature/arena_kit_c.glb
+tools/blender/arena_kit_a.py
+tools/blender/arena_kit_b.py
+tools/blender/arena_kit_c.py

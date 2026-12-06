@@ -31,13 +31,22 @@ LVX.level('7-1',{name:'7-1 Firefly Bog',sub:'Light the lanterns, cross the dark'
     B.turn('N',{gap:2.2,size:7});
     B.sink(2.6,{gap:2.2,w:2.6});
     B.sink(2.6,{gap:2.2,w:2.6,off:1});
-    B.plat(14,{gap:2.2,dy:.4,kind:'ground',w:10}).apples(6); B.goal(-6);
+    B.plat(9,{gap:2.2,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                           // CP5
+    // ---- E: east: the last lantern lights boardwalks with a lily between them, a bat, a raft
+    B.turn('E',{gap:2.2,size:7});
+    B.plat(5,{kind:'deck',w:4}); B.button(-2,'d',{dur:0,color:AM});
+    B.timed(4,'d',{gap:2.2,w:3.5,glow:AM});
+    B.sink(2.6,{gap:2.2,dy:.4,w:2.6});
+    B.timed(4,'d',{gap:2.2,dy:.4,w:3.5,glow:AM}); B.bat(-2,2.4,{model:'bat'});
+    B.plat(3,{gap:2.2,kind:'stone',w:3});
+    B.mover(4,{gap:2.4,amp:2.2,spd:1.1,w:3,glow:AM});
+    B.plat(14,{gap:2.4,dy:.4,kind:'ground',w:10}).apples(6); B.goal(-6);
   },
 });
 
 // 7-2 Rootmaze Hollow — signature: ROOTS that grow out of the walls (sliding ledges) + toadstools that bounce you.
 LVX.level('7-2',{name:'7-2 Rootmaze Hollow',sub:'The roots move, so do you',theme:'marsh',sky:['#3a4a2a','#7a8a5a'],fog:0x5a6a44,fogN:50,fogF:170,amb:.62},{
-  theme:'marsh', hint:'7-2 Rootmaze Hollow — roots slide in and out of the walls. Toadstools bounce you up!',
+  theme:'marsh', mood:{hor:0x9ab06a,sun:0xe0f0a0,fog:0x5a6a3a,light:.85,tint:0xd8f0a0}, hint:'7-2 Rootmaze Hollow — roots slide in and out of the walls. Toadstools bounce you up!',
   build(B){
     B.start(0,0,-2,'E',{w:6});
     B.plat(12,{kind:'ground',w:7}).apples(4);
@@ -99,6 +108,13 @@ LVX.level('7-3',{name:'7-3 Croaker Swamp',sub:'Pop, hop and don\'t sink',theme:'
     B.turn('N',{gap:2.2,size:7});
     B.sink(2.6,{gap:2.2,w:2.6});
     B.plat(8,{gap:2.2,kind:'pad',w:6}); B.geyser(-2.6,{period:2.8,pow:19,color:0xc8ff80});
-    B.plat(14,{gap:1.2,dy:4.4,kind:'ground',w:10}).apples(6); B.goal(-6);
+    B.plat(9,{gap:1.2,dy:4.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                          // CP5
+    // ---- E: east over the last mud flats: a frog on the roots, two gas pops
+    B.turn('E',{gap:2.2,size:7});
+    B.sink(3,{gap:2.2,w:3.2,look:'sand',color:0x5a4a2a});
+    B.plat(10,{gap:2.2,dy:.4,kind:'root',w:5}); B.walker(-8,-2,{model:'frog',hop:8,spd:2.2}); B.apples(3);
+    B.plat(8,{gap:2.6,dy:.4,kind:'pad',w:6}); B.geyser(-2.6,{period:2.6,pow:19,color:0xc8ff80});
+    B.plat(6,{gap:1.2,dy:4.4,kind:'root',w:5}); B.bat(1.4,2.4,{model:'bat'});
+    B.plat(14,{gap:2.6,dy:.4,kind:'ground',w:10}).apples(6); B.goal(-6);
   },
 });

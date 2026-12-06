@@ -2,7 +2,7 @@
 // intro: a lift on safe ground / develop: blades across the walkways, lifts between tiers / twist: lifts with a blade beside them,
 // fire walks / conclude: the vent at the top.
 LVX.level('4-3',{name:'4-3 Core Ascent',sub:'Climb the heart of the mountain',theme:'core',sky:['#3a1a1a','#ff6a3a'],fog:0x5a2a20,fogN:50,fogF:170,amb:.5},{
-  theme:'core', hint:'4-3 Core Ascent — time your run past the swinging blades and ride the lifts up!',
+  theme:'core', mood:{top:0x2a0a0a,hor:0xff4a1a,sun:0xff5a20,fog:0x5a1a10,light:.85,tint:0xff6a30}, hint:'4-3 Core Ascent — time your run past the swinging blades and ride the lifts up!',
   build(B){
     // ---- A: the lava floor (north)
     B.start(0,0,-2,'N',{w:6});

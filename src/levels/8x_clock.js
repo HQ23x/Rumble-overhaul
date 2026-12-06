@@ -1,7 +1,7 @@
 // World 8 — Clockwork City
 // 8-1 Rooftop Run — signature: AWNINGS that bounce you between rooftops, a long side-on run over the city.
 LVX.level('8-1',{name:'8-1 Rooftop Run',sub:'Bounce across the skyline',theme:'clock',sky:['#ffb878','#6a4a6a'],fog:0xc8a888,fogN:70,fogF:220,amb:.7},{
-  theme:'clock', hint:'8-1 Rooftop Run — bounce on the striped awnings to reach the higher roofs!',
+  theme:'clock', mood:{top:0x4a6aa0,hor:0xffc8a0,sun:0xffe0b0,fog:0xc8b0a8,light:1.0,tint:0xffe8d0}, hint:'8-1 Rooftop Run — bounce on the striped awnings to reach the higher roofs!',
   build(B){
     B.start(0,0,-2,'E',{w:6});
     B.plat(14,{kind:'brick',w:7}).apples(4);
@@ -26,6 +26,13 @@ LVX.level('8-1',{name:'8-1 Rooftop Run',sub:'Bounce across the skyline',theme:'c
     B.plat(6,{gap:1,dy:4.4,kind:'brick',w:5}).apples(2);
     B.plat(9,{gap:2.8,dy:-.6,kind:'brick',w:7}).apples(2); B.cp(-3);                                                         // CP4
     B.crumble(3,{gap:2.6,w:4}); B.bat(1.4,2.4,{model:'puffmoth'});
+    B.plat(9,{gap:2.6,dy:.4,kind:'brick',w:7}).apples(2); B.cp(-3);                                                        // CP5
+    // ---- E: north over the last roofs: gusts on a long roof, an awning up, crumbling slates
+    B.turn('N',{gap:2.2,size:7});
+    B.plat(14,{kind:'brick',w:5}); B.push(-9,{force:8.5,phase:0,color:0xffffff}); B.push(-4,{force:8.5,phase:1.6,color:0xffffff}); B.apples(3);
+    B.plat(8,{gap:2.6,dy:.4,kind:'brick',w:6}); B.spring(-2,{pow:19});
+    B.plat(6,{gap:1,dy:4.4,kind:'brick',w:5}).apples(2); B.diver(-3,{model:'owl'});
+    B.crumble(3,{gap:2.6,w:4});
     B.plat(14,{gap:2.6,dy:.4,kind:'brick',w:10}).apples(6); B.goal(-6);
   },
 });
@@ -96,6 +103,13 @@ LVX.level('8-3',{name:'8-3 Neon Clockworks',sub:'Keep time with the city',theme:
     B.plat(5,{kind:'brick',w:5}); B.button(-2,'b',{dur:6,color:NE});
     B.timed(3,'b',{gap:2.4,w:3,glow:NE});
     B.timed(3,'b',{gap:2.4,dy:.4,w:3,glow:NE});
-    B.plat(14,{gap:2.4,dy:.4,kind:'brick',w:10}).apples(6); B.goal(-6);
+    B.plat(9,{gap:2.4,dy:.4,kind:'brick',w:7}).apples(2); B.cp(-3);                                                        // CP5
+    // ---- F: north: everything at once — neon blinks, a crusher roof, a gear, then the clock face
+    B.turn('N',{gap:2.2,size:7});
+    B.phase(3,{gap:2.4,period:2.6,on:1.8,w:3,glow:NE});
+    B.phase(3,{gap:2.4,period:2.6,on:1.8,phase:-.9,w:3,off:1,glow:NE});
+    B.plat(12,{gap:2.4,dy:.4,kind:'brick',w:5}); B.crusher(-8,{phase:.3}); B.crusher(-3.5,{phase:1.9}); B.apples(3);
+    B.orbit(3,{gap:2.6,r:2.4,spd:.95,w:3,glow:NE});
+    B.plat(14,{gap:2.6,dy:.4,kind:'brick',w:10}).apples(6); B.goal(-6);
   },
 });

@@ -41,6 +41,13 @@ LVX.level('5-1',{name:'5-1 Glowcap Cavern',sub:'Light the way',theme:'crystal',s
     B.turn('N',{gap:2.2,size:7});
     B.plat(6,{kind:'ledge',w:5}).apples(2); B.bat(-3,2.4,{model:'bat',axis:'x',amp:2});
     B.crumble(3,{gap:2.4,w:4});
-    B.plat(14,{gap:2.4,dy:.4,kind:'pad',w:10}).apples(6); B.goal(-6);
+    B.plat(9,{gap:2.4,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                           // CP5
+    // ---- F: east: the last plate lights a split bridge, a glowcap pops you up to the exit
+    B.turn('E',{gap:2.2,size:7});
+    B.plat(5,{kind:'ledge',w:5}); B.button(-2,'e',{dur:0,color:CY});
+    B.timed(5,'e',{gap:2.2,w:3.5,glow:CY}); B.apples(2);
+    B.timed(4,'e',{gap:1.8,dy:.6,w:3.5,off:-1,glow:CY});
+    B.plat(8,{gap:2.2,dy:.4,kind:'ledge',w:5}); B.walker(-7,-4,{model:'slug',spd:1.6}); B.spring(-1.5,{pow:19});
+    B.plat(14,{gap:1,dy:4.4,kind:'pad',w:10}).apples(6); B.goal(-6);
   },
 });

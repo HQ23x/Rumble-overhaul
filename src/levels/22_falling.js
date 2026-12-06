@@ -2,7 +2,7 @@
 // intro: crumbling tiles over a short drop / develop: tiles + spikes, a descending stair of crumbles / twist: the floor falls
 // away behind you (collapsing bridge) while ledges slide in and out / conclude: a calm descent to the sanctum door.
 LVX.level('2-2',{name:'2-2 Falling Hall',sub:'Keep moving, the floor will not wait',theme:'temple',sky:['#f4a15b','#3e2640'],fog:0xc0784a,fogN:60,fogF:180,amb:.56},{
-  theme:'temple', hint:'2-2 Falling Hall — the tiles crumble the moment you land. Keep moving!',
+  theme:'temple', mood:{top:0x2a1a2a,hor:0xb06a3a,sun:0xffa060,fog:0x7a4a38,light:.8,tint:0xffa060}, hint:'2-2 Falling Hall — the tiles crumble the moment you land. Keep moving!',
   build(B){
     // ---- A: the high gallery (start high, everything goes down)
     B.start(0,24,-2,'N',{w:6});

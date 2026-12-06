@@ -31,8 +31,8 @@ function capScale(n,sc,cap){ return Math.min(sc,cap/partSize(n)); }
 function rnd(seed){ let s=seed|0||1; return ()=>{ s=(s*16807)%2147483647; return (s-1)/2147483646; }; }
 function inCamStrip(x,z){ // the space between the camera and the lanes: south of E/W zones, behind N zones
   for(const zn of LV.zones){ const ew=zn.dir!=='N';
-    if(ew){ if(x>zn.x0-6&&x<zn.x1+6&&z>zn.z0-1&&z<zn.z1+17) return true; }
-    else { if(x>zn.x0-4&&x<zn.x1+4&&z>zn.z0-2&&z<zn.z1+14) return true; } }
+    if(ew){ if(x>zn.x0-14&&x<zn.x1+14&&z>zn.z0-1&&z<zn.z1+26) return true; }
+    else { if(x>zn.x0-9&&x<zn.x1+9&&z>zn.z0-2&&z<zn.z1+20) return true; } }
   return false; }
 function distWalk(x,z){ let d=1e9; for(const w of LV.walk){ const dx=Math.max(w.x0-x,0,x-w.x1), dz=Math.max(w.z0-z,0,z-w.z1); d=Math.min(d,Math.hypot(dx,dz)); } return d; }
 function nearRoute(x,z,y,r){ return LV.route.some(w=>{ const wx=typeof w.x==='function'?null:w.x, wz=typeof w.z==='function'?null:w.z; return wx!=null&&wz!=null&&Math.hypot(wx-x,wz-z)<r; }); }
@@ -51,4 +51,33 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
       place.push([t[0],px,y,pz,capScale(t[0],t[1]*(.75+R()*.5)*(1+Math.min(1,d/40)*.8),cap),R()*6.28]); } }
   if(place.length) try{ RR_nkitBuild(place); }catch(e){ console.warn('[LVX] dress',e); }
   LV.dressCount=place.length; };
+})();
+// ---------------- bonus placement: pickup lines on bare walkways + crate stashes on wide pads (off the running lane) ----------------
+(function(){ const LV=window.LVX;
+  function rnd(seed){ let s=seed|0||1; return ()=>{ s=(s*16807)%2147483647; return (s-1)/2147483646; }; }
+  LV.placeBonus=function(){ const R=rnd(LV.key.charCodeAt(0)*131+LV.key.charCodeAt(2)*7+3); const C=World.collectibles||[], K=World.crates||[];
+    const wps=LV.route.filter(w=>typeof w.x==='number'&&typeof w.z==='number');
+    const segD=(x,z,a,b)=>{ const dx=b.x-a.x, dz=b.z-a.z, L2=dx*dx+dz*dz||1; let t=((x-a.x)*dx+(z-a.z)*dz)/L2; t=Math.max(0,Math.min(1,t)); return Math.hypot(a.x+dx*t-x,a.z+dz*t-z); };
+    // clear of the path the player actually runs (route segments, not just waypoints) and of checkpoint respawn spots
+    const near=(x,z,r)=>{ for(let i=0;i<wps.length;i++){ if(Math.hypot(wps[i].x-x,wps[i].z-z)<r) return true; if(i>0&&segD(x,z,wps[i-1],wps[i])<r+.5) return true; } return (LV.cps||[]).some(c=>{ const cx=c.x!=null?c.x:(c.pos&&c.pos.x), cz=c.z!=null?c.z:(c.pos&&c.pos.z); return cx!=null&&Math.hypot(cx-x,cz-z)<2.6; }); };
+    const used=(x,z,r)=>K.some(c=>Math.hypot(c.mesh.position.x-x,c.mesh.position.z-z)<r)||C.some(c=>c.mesh&&Math.hypot(c.mesh.position.x-x,c.mesh.position.z-z)<r*.7);
+    const inRect=(p,x,z)=>x>p.x0&&x<p.x1&&z>p.z0&&z<p.z1;
+    const goal=LV.goal; let lines=0, crates=0, pads=0;
+    for(const p of LV.pieces){ if(p.t!=='plat') continue; const ew=p.dir==='E'||p.dir==='W'; const L=ew?p.x1-p.x0:p.z1-p.z0, W=ew?p.z1-p.z0:p.x1-p.x0;
+      if(goal&&Math.hypot((p.x0+p.x1)/2-goal.x,(p.z0+p.z1)/2-goal.z)<9) continue;
+      // 1) a line of pickups along a long bare walkway (the lane centre, where the player runs anyway)
+      const have=C.filter(c=>c.mesh&&inRect(p,c.mesh.position.x,c.mesh.position.z)).length;
+      if(L>=7&&have<2&&p.kind!=='pad'){ const n=Math.min(5,Math.floor(L/2.4)), cx=(p.x0+p.x1)/2, cz=(p.z0+p.z1)/2;
+        for(let i=0;i<n;i++){ const t=(i+.5)/n; const x=ew?p.x0+1+(L-2)*t:cx, z=ew?cz:p.z0+1+(L-2)*t; placeLumen({x,d:-z,y:p.top+1.1}); } lines++; }
+      // 2) crate stash on a wide pad: two or three crates on the far edge, away from the waypoints
+      if(W>=6.5&&L>=6&&R()<.8){ pads++; const n=2+(R()<.45?1:0); const roll=R(); const ax=ew?'x':'z';
+        // far edge: north for E/W lanes (seen from the side camera), west or east side for N lanes
+        const side=R()<.5?-1:1; const ex=ew?null:(side<0?p.x0+1:p.x1-1), ez=ew?p.z0+1:null; const a0=(ew?p.x0:p.z0)+1.6, a1=(ew?p.x1:p.z1)-1.6;
+        const start=a0+R()*Math.max(0,(a1-a0)-n*1.3);
+        for(let i=0;i<n;i++){ const a=start+i*1.3; const x=ew?a:ex, z=ew?ez:a; if(near(x,z,1.9)||used(x,z,1.4)) continue;
+          let type='basic'; if(i===n-1&&roll<.22) type='bounce'; else if(roll>.8&&i===0) type='metal'; else if(roll>.55&&i===n-1) type='mystery';
+          elevCrate(type,x,-z,p.top); crates++;
+          if(type==='bounce') for(let k=0;k<4;k++) placeLumen({x,d:-z,y:p.top+3.2+k*1.1}); } }
+    }
+    LV.bonusInfo={lines,crates,pads}; };
 })();

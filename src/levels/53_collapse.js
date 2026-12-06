@@ -2,7 +2,7 @@
 // intro: one falling stalactite with a clear shadow / develop: stalactites on the walkways, blinking crystals / twist: blinking
 // crystals under falling rock / conclude: the collapsing crystal bridge out.
 LVX.level('5-3',{name:'5-3 Crystal Collapse',sub:'Watch the shadows above',theme:'crystal',sky:['#2a1a3a','#7a5aa8'],fog:0x2a2040,fogN:40,fogF:150,amb:.52},{
-  theme:'crystal', hint:'5-3 Crystal Collapse — a dark shadow means rock is about to fall there!',
+  theme:'crystal', mood:{top:0x1a0a2a,hor:0x7a4ab0,sun:0xc89aff,fog:0x3a2a5a,light:.85,tint:0xc89aff}, hint:'5-3 Crystal Collapse — a dark shadow means rock is about to fall there!',
   build(B){
     // ---- A: the cave floor (north)
     B.start(0,0,-2,'N',{w:6});

@@ -2,7 +2,7 @@
 // intro: one vent on safe ground / develop: vents between fire jets, lifts / twist: vents that only fire every few seconds over lava /
 // conclude: the cooled top floor.
 LVX.level('3-2',{name:'3-2 Furnace Floor',sub:'Ride the steam, dodge the flames',theme:'factory',sky:['#ff9a5a','#3a2028'],fog:0xb0603a,fogN:55,fogF:180,amb:.55,dressSpec:{floor:'lava',water:0xff6a1a}},{
-  theme:'factory', hint:'3-2 Furnace Floor — stand on a steam vent when it hisses and ride the blast up!',
+  theme:'factory', mood:{top:0x2a0e0e,hor:0xff5a2a,sun:0xff6a30,fog:0x6a2a20,light:.9,tint:0xff7040}, hint:'3-2 Furnace Floor — stand on a steam vent when it hisses and ride the blast up!',
   build(B){
     // ---- A: the furnace floor (north)
     B.start(0,0,-2,'N',{w:6});

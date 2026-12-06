@@ -2,7 +2,7 @@
 // intro: one cart over a short gap / develop: carts in a chain, shattering planks / twist: carts that run sideways under bats /
 // conclude: the mine office.
 LVX.level('5-2',{name:'5-2 Minecart Ravine',sub:'Hop the carts across the deep',theme:'crystal',sky:['#202848','#5a6aa8'],fog:0x2a3050,fogN:40,fogF:150,amb:.55},{
-  theme:'crystal', hint:'5-2 Minecart Ravine — jump on the rail carts and ride them across. Crystal planks shatter!',
+  theme:'crystal', mood:{top:0x0a1028,hor:0x3a5aa0,sun:0x9ab8ff,fog:0x22305a,light:.85,tint:0x9ab8ff,stars:1}, hint:'5-2 Minecart Ravine — jump on the rail carts and ride them across. Crystal planks shatter!',
   build(B){
     // ---- A: the mine yard (east)
     B.start(0,0,-2,'E',{w:6});

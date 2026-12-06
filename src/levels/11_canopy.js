@@ -38,6 +38,13 @@ LVX.level('1-1',{name:'1-1 Canopy Steps',sub:'Bounce up to the treetops',theme:'
     B.mover(4,{gap:2.5,amp:2.2,spd:1.0,w:4});
     B.plat(8,{gap:2.5,dy:1,kind:'deck',w:4}).apples(4);
     B.plat(6,{gap:2.6,dy:1.2,kind:'ledge',w:4}).apples(2).crate('mystery',-3);
-    B.plat(12,{gap:2.6,dy:1.2,kind:'pad',w:8}).apples(5); B.goal(-6);
+    B.plat(10,{gap:2.6,dy:1.2,kind:'pad',w:8}).apples(3); B.walker(-8,-3,{model:'boar',spd:1.8}); B.cp(-3);           // CP4
+    // ---- E: the canopy crown (the exam): a mushroom up to a deck, then two crumbling planks
+    B.turn('N',{gap:2.4,size:7});
+    B.plat(6,{kind:'ledge',w:5}).apples(2); B.spring(-1.5);
+    B.plat(7,{gap:3.2,dy:4,kind:'deck',w:5}).apples(2);
+    B.crumble(3,{gap:2.4,dy:.4,w:4});
+    B.crumble(3,{gap:2.4,dy:.4,w:4});
+    B.plat(14,{gap:2.6,dy:.4,kind:'pad',w:10}).apples(6); B.goal(-6);
   },
 });

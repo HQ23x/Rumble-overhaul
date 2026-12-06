@@ -2,7 +2,7 @@
 // 6-1 Snowstep Cliffs — signature: SLIPPERY ICE + snowballs rolling down. intro: a flat ice sheet / develop: ice ledges with short
 // run-ups, penguins sliding / twist: snowballs on ice / conclude: the hut on the ridge.
 LVX.level('6-1',{name:'6-1 Snowstep Cliffs',sub:'Slide, slip and stomp',theme:'frost',sky:['#a8d8ff','#f0f8ff'],fog:0xdce8f4,fogN:70,fogF:210,amb:.82},{
-  theme:'frost', hint:'6-1 Snowstep Cliffs — ice is slippery: start your jumps early and land in the middle!',
+  theme:'frost', mood:{hor:0xfff0d8,sun:0xffe0b0,tint:0xfff0e0,light:1.05}, hint:'6-1 Snowstep Cliffs — ice is slippery: start your jumps early and land in the middle!',
   build(B){
     B.start(0,0,-2,'N',{w:6});
     B.plat(12,{kind:'pad',w:8}).apples(4);
@@ -61,7 +61,13 @@ LVX.level('6-2',{name:'6-2 Frozen Falls',sub:'Mind the icicles',theme:'frost',sk
     B.plat(14,{gap:2.4,dy:.4,kind:'ledge',w:5}); B.dropper(-11,{look:'icicle',period:3}); B.dropper(-7,{look:'icicle',period:3,phase:1}); B.dropper(-3,{look:'icicle',period:3,phase:2}); B.apples(3);
     B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                           // CP4
     B.plat(6,{gap:2.6,kind:'ice',slick:true,w:5}); B.bat(1.4,2.4,{model:'wisp'});
-    B.plat(14,{gap:2.6,dy:.4,kind:'pad',w:10}).apples(6); B.goal(-6);
+    B.plat(9,{gap:2.6,dy:.4,kind:'pad',w:7}).apples(2); B.cp(-3);                                                           // CP5
+    // ---- E: north up the frozen falls: a lift, an icicle walk, a last slush step
+    B.turn('N',{gap:2.2,size:7});
+    B.lift(3,{gap:2.4,rise:3.6,spd:1.2,glow:0x9ae8ff});
+    B.plat(12,{gap:2.4,dy:.2,kind:'ledge',w:5}); B.dropper(-9,{look:'icicle',period:2.8}); B.dropper(-4,{look:'icicle',period:2.8,phase:1.4}); B.apples(3);
+    B.sink(3,{gap:2.4,w:3.2,look:'sand',color:0xe8f2fa,hold:1.2});
+    B.plat(14,{gap:2.4,dy:.4,kind:'pad',w:10}).apples(6); B.goal(-6);
   },
 });
 

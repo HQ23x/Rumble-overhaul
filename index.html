@@ -17674,7 +17674,9 @@ function Builder(L){
     const za=c.z+d.s*a, zb=c.z+d.s*b; return {x0:c.x+l0,x1:c.x+l1,z0:Math.min(za,zb),z1:Math.max(za,zb)}; };
   B.pt=(a,l)=>{ const c=B.c, d=DIRS[c.dir]; return d.ax==='x'?{x:c.x+d.s*a,z:c.z+(l||0)}:{x:c.x+(l||0),z:c.z+d.s*a}; };
   B.adv=(a)=>{ const p=B.pt(a,0); B.c.x=p.x; B.c.z=p.z; };
-  B.zone=(r,top,extra)=>{ LV.zones.push(Object.assign({x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,y:top,dir:B.c.dir,seg:B.seg,cam:B.camOverride||null},extra||{})); };
+  B.zone=(r,top,extra)=>{ LV.zones.push(Object.assign({x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,y:top,dir:B.c.dir,seg:B.seg,cam:B.camOverride||null,free:!!B.inBr},extra||{})); };
+  /* side-view lanes (E/W, not a pad, not an optional branch) lock depth movement: see LV.laneLock in lvx_run.js */
+  B.sideLane=()=>(B.c.dir==='E'||B.c.dir==='W')&&!B.inBr&&!(B.last&&B.last.kind==='pad');
   B.wp=(a,l,y,o)=>{ const p=B.pt(a,l); LV.route.push(Object.assign({x:p.x,z:p.z,y},o||{})); return LV.route[LV.route.length-1]; };
   B.piece=(p)=>{ p.theme=L.theme; p.seg=B.seg; p.dir=B.c.dir; LV.pieces.push(p); return p; };
   B.walk=(r,top,yTop)=>LV.walk.push({x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,yTop:yTop||top});
@@ -17691,8 +17693,8 @@ function Builder(L){
   B.plat=(len,o)=>{ o=o||{}; const gap=o.gap||0, dy=o.dy||0, w=o.w||B.c.w, off=o.off||0, kind=o.kind||'ledge';
     const top=B.c.y+dy, r=B.rect(gap,gap+len,off-w/2,off+w/2);
     const col=collider(r.x0,r.x1,top-(o.th||TH),top,r.z0,r.z1); if(o.slick) col.solid.slick=true; if(o.conv){ col.solid.data.conv=o.conv[0]; col.solid.data.convAxis=o.conv[1]; }
-    B.walk(r,top); B.zone(r,top,o.zone);
-    const p=B.piece({t:'plat',kind,x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,slick:!!o.slick,depth:o.depth}); Object.defineProperty(p,'solid',{value:col.solid,enumerable:false});
+    B.walk(r,top); B.zone(r,top,Object.assign(kind==='pad'?{free:true}:{},o.zone||{}));
+    const p=B.piece({t:'plat',branch:!!B.inBr,kind,x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,slick:!!o.slick,depth:o.depth}); Object.defineProperty(p,'solid',{value:col.solid,enumerable:false});
     const T=THEMES[L.theme]||THEMES.jungle, fc=kind==='deck'||kind==='metal'?T.deck:T.rock, cap=kind==='deck'||kind==='metal'?T.deck:o.slick?0x9ad0e8:T.cap;
     const fb=reg(fbBox(r.x0,r.x1,top-(kind==='deck'?.5:Math.min(3,o.depth||2)),top,r.z0,r.z1,fc,cap,o.slick?{roughness:.25}:null)); LV.fallback.push(fb);
     let endWp=null; if(!o.noWp){ const jo=B.jumpOpts(gap,dy); const land=Math.min(gap+1.3,gap+len/2); B.wp(land,off,top,Object.assign(jo,(o.wait||B.c._nextWait)?{c:o.wait||B.c._nextWait}:{},o.wpo||{}));
@@ -17707,9 +17709,9 @@ function Builder(L){
     B.wp(-1.4,0,B.c.y); return B; };
   // ---- arcs of pickups over a jump (they teach the jump)
   B.arcApples=(gap,dy,off)=>{ const n=Math.max(1,Math.round(gap/2.2)); for(let i=1;i<=n;i++){ const t=i/(n+1), a=gap*t, h=B.c.y+dy*t+2.2*Math.sin(Math.PI*t)+.6; const p=B.pt(a,off||0); placeLumen({x:p.x,d:-p.z,y:h}); } };
-  B.apples=(n,o)=>{ o=o||{}; const r=B.last.r, top=B.last.top, len=B.last.len; for(let i=0;i<n;i++){ const a=-len+len*(i+.5)/n; const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:top+1.1+(o.h||0)}); } return B; };
-  B.crate=(type,a,o)=>{ o=o||{}; const p=B.pt(a==null?-B.last.len/2:a,(o.off!=null?o.off:B.c.lat)); elevCrate(type,p.x,-p.z,(o.y!=null?o.y:B.last.top)+(o.stack||0)*1.6); return B; };
-  B.relic=(a,o)=>{ o=o||{}; const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:(o.y!=null?o.y:B.last.top)+1.4,kind:'relic'}); return B; };
+  B.apples=(n,o)=>{ o=o||{}; if(B.sideLane()) o=Object.assign({},o,{off:B.c.lat}); const r=B.last.r, top=B.last.top, len=B.last.len; for(let i=0;i<n;i++){ const a=-len+len*(i+.5)/n; const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:top+1.1+(o.h||0)}); } return B; };
+  B.crate=(type,a,o)=>{ o=o||{}; if(B.sideLane()&&(o.off!=null||o.stack)){ /* side lane: on the centre line, never stacked (a 2-high stack is a 3.2 m wall) */ if(a==null) a=-B.last.len/2; if(o.stack) a+=(a<0?-1:1)*1.9*o.stack; o=Object.assign({},o,{off:B.c.lat,stack:0}); } const p=B.pt(a==null?-B.last.len/2:a,(o.off!=null?o.off:B.c.lat)); elevCrate(type,p.x,-p.z,(o.y!=null?o.y:B.last.top)+(o.stack||0)*1.6); return B; };
+  B.relic=(a,o)=>{ o=o||{}; if(B.sideLane()&&o.off!=null) o=Object.assign({},o,{off:B.c.lat}); const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:(o.y!=null?o.y:B.last.top)+1.4,kind:'relic'}); return B; };
   // ---- checkpoint on the current platform
   B.cp=(a)=>{ const p=B.pt(a==null?-Math.min(2,B.last.len/2):a,B.c.lat); const c={x:p.x,z:p.z,top:B.last.top,crate:elevCrate('checkpoint',p.x,-p.z,B.last.top)}; LV.cps.push(c); LV.route[LV.route.length-1].cp=LV.cps.length;
     // keep patrols off the respawn spot: a walker on this platform whose beat covers the checkpoint keeps to the roomier side
@@ -17718,7 +17720,7 @@ function Builder(L){
     return B; };
   B.goal=(a)=>{ const p=B.pt(a==null?-B.last.len/2:a,B.c.lat); LV.goal={x:p.x,z:p.z,top:B.last.top,r:B.last.r}; B.wp(a==null?-B.last.len/2:a,B.c.lat,B.last.top); return B; };
   // ---- side branch: build an optional bit (secret alcove, upper route) with a copy of the cursor; it is not on the bot route
-  B.branch=(fn)=>{ const save=JSON.parse(JSON.stringify(B.c)), rl=LV.route.length, seg=B.seg, last=B.last; fn(B); LV.route.length=rl; Object.assign(B.c,save); B.seg=seg; B.last=last; return B; };
+  B.branch=(fn)=>{ const save=JSON.parse(JSON.stringify(B.c)), rl=LV.route.length, seg=B.seg, last=B.last, ib=B.inBr; B.inBr=true; try{ fn(B); } finally { B.inBr=ib; } LV.route.length=rl; Object.assign(B.c,save); B.seg=seg; B.last=last; return B; };
   return B; }
 LV.Builder=Builder;
 LV.DIRS=DIRS; LV.TH=TH; LV.solidOut=solidOut; LV.solidIn=solidIn;
@@ -18316,7 +18318,7 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
       if(L>=7&&have<2&&p.kind!=='pad'){ const n=Math.min(5,Math.floor(L/2.4)), cx=(p.x0+p.x1)/2, cz=(p.z0+p.z1)/2;
         for(let i=0;i<n;i++){ const t=(i+.5)/n; const x=ew?p.x0+1+(L-2)*t:cx, z=ew?cz:p.z0+1+(L-2)*t; placeLumen({x,d:-z,y:p.top+1.1}); } lines++; }
       // 2) crate stash on a wide pad: two or three crates on the far edge, away from the waypoints
-      if(W>=6.5&&L>=6&&R()<.8){ pads++; const n=2+(R()<.45?1:0); const roll=R(); const ax=ew?'x':'z';
+      if(W>=6.5&&L>=6&&!(ew&&p.kind!=='pad'&&!p.branch)&&R()<.8){ pads++; const n=2+(R()<.45?1:0); const roll=R(); const ax=ew?'x':'z';
         // far edge: north for E/W lanes (seen from the side camera), west or east side for N lanes
         const side=R()<.5?-1:1; const ex=ew?null:(side<0?p.x0+1:p.x1-1), ez=ew?p.z0+1:null; const a0=(ew?p.x0:p.z0)+1.6, a1=(ew?p.x1:p.z1)-1.6;
         const start=a0+R()*Math.max(0,(a1-a0)-n*1.3);
@@ -18525,6 +18527,24 @@ LV.supportBelow=(x,z,top,depth,skip)=>{ for(const s of World.solids){ if(s===ski
   if(nx===x0) P.vel.x=0; if(nz===z0) P.vel.z=0;
   P.pos.set(nx,top,nz); P.vel.y=0; P.grounded=true; P.standingOn=st; P.groundY=top; P.coyoteTimer=0; P.group.position.copy(P.pos);
   return res; }; }
+/* lane lock (owner: "sideways runs: only straight and back, I can't see where I'm stepping"): on east/west paths (side camera)
+   depth input is ignored and Rumble is held on the path's centre line; mid-jump he is steered onto the line of the platform ahead/below.
+   Free: north paths (camera behind), pads (turn and checkpoint pads), optional branch ledges. */
+LV.laneLock=true;
+{ const locked=z=>z&&(z.dir==="E"||z.dir==="W")&&!z.free;
+  const standZone=p=>{ let b=null; for(const z of LV.zones){ if(p.x<z.x0-.35||p.x>z.x1+.35||p.z<z.z0-.6||p.z>z.z1+.6||Math.abs(z.y-p.y)>.7) continue; if(!b||Math.abs(z.y-p.y)<Math.abs(b.y-p.y)) b=z; } return b; };
+  const aheadZone=(x,p)=>{ let b=null; for(const z of LV.zones){ if(!locked(z)||x<z.x0-.3||x>z.x1+.3||p.z<z.z0-1.6||p.z>z.z1+1.6||z.y>p.y+1.2||z.y<p.y-8) continue; if(!b||z.y>b.y) b=z; } return b; };
+  let tz=null;
+  const _ul=updatePlayer; updatePlayer=function(dt){ if(!LV.on||!LV.laneLock) return _ul.apply(this,arguments);
+    const P=Player, p=P.pos;
+    if(P.grounded){ const z=standZone(p); if(locked(z)){ const s=P.standingOn; tz=s&&s.c&&s.c.z>=z.z0-3&&s.c.z<=z.z1+3?s.c.z:(z.z0+z.z1)/2; } else tz=null; }
+    else if(tz!=null){ /* airborne: only a jump that started on a side lane stays locked */ const z=aheadZone(p.x+P.vel.x*.3,p)||aheadZone(p.x,p); if(z) tz=(z.z0+z.z1)/2; }
+    if(tz==null) return _ul.apply(this,arguments);
+    const v=Input.vector; Input.vector=function(){ const r=v.apply(Input,arguments); const m=Math.hypot(r.x,r.z); r.x=Math.abs(r.x)>.3*m?Math.sign(r.x)*Math.min(1,m):0; r.z=0; return r; };
+    let res; try{ res=_ul.apply(this,arguments); } finally { Input.vector=v; }
+    if(!P.dead&&tz!=null){ const k=Math.min(1,dt*(P.grounded?14:10)); p.z+=(tz-p.z)*k; P.vel.z=0; P.group.position.z=p.z; }
+    return res; };
+  const _rl=Game.respawn.bind(Game); Game.respawn=function(){ tz=null; return _rl.apply(this,arguments); }; }
 const _rs=Game.respawn.bind(Game); Game.respawn=function(){ const r=_rs.apply(this,arguments); if(!LV.on) return r;
   const c=LV.cpCur, st=LV.route[0]; const x=c?c.x:st?st.x:0, z=c?c.z:st?st.z:-2, y=c?c.top:(st?(typeof st.y==='function'?st.y():st.y):0);
   Player.pos.set(x,y+.05,z); Player.vel.set(0,0,0); LV.lastY=y; LV.dying=false; LV.hzReset(); cam.init=false; LV.zone=null;
@@ -18560,6 +18580,7 @@ LV.bot=(function(){ const held=new Set(); const kd=c=>{ if(held.has(c)) return; 
     const edge=Player.grounded&&d>.8&&!sup(P.x+ex/d*.75,P.z+ez/d*.75,P.y);
     const foe=[...LV.HZ.walkers,...LV.HZ.guards].find(g=>{ if(g.dead) return false; const gx=g.ax==='x'?g.pos:g.other, gz=g.ax==='z'?g.pos:g.other; const dd=Math.hypot(gx-P.x,gz-P.z); return dd<2.8&&Math.abs(g.top-P.y)<.6&&(ex*(gx-P.x)+ez*(gz-P.z))>0; })||(LV.threats?LV.threats():[]).find(g=>{ const dd=Math.hypot(g.x-P.x,g.z-P.z); return dd<4.6&&dd>.3&&Math.abs(g.top-P.y)<.6&&((g.x-P.x)*(ex)+(g.z-P.z)*(ez))>=0; });
     if((foe||(w.j&&(P.y<top-.3||edge)&&(d<3.6||edge)))&&Player.grounded&&S.jt<=0){ kd('Space'); S.jt=.3; S.dj=w.dj?1:0; }
+    { const cr=Player.grounded&&d>.8&&World.crates.find(c=>!c.broken&&c.mesh&&Math.abs(c.mesh.position.y-.8-P.y)<.7&&Math.hypot(c.mesh.position.x-P.x,c.mesh.position.z-P.z)<2.1&&((c.mesh.position.x-P.x)*ex+(c.mesh.position.z-P.z)*ez)>0); const sh=(LV.HZ.shooters||[]).find(h=>!h.dead&&Math.abs(h.top-P.y)<.6&&Math.hypot(h.x-P.x,h.z-P.z)<2.2&&((h.x-P.x)*ex+(h.z-P.z)*ez)>0); if((cr||sh)&&!S.sp){ kd('KeyX'); S.sp=.2; } if(S.sp>0){ S.sp-=1/60; if(S.sp<=0){ ku('KeyX'); S.sp=0; } } }
     if(S.jt>0){ S.jt-=1/60; if(S.jt<=0) ku('Space'); }
     if(S.dj===1&&!Player.grounded&&S.jt<=0&&Player.vel.y<3){ kd('Space'); S.jt=.25; S.dj=2; }
     let dx=ex/(d||1), dz=ez/(d||1); if(d<.3){ dx=0; dz=0; }

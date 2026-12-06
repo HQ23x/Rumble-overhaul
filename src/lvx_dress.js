@@ -169,7 +169,7 @@ LV.dressAuto=function(){ const th=LV.L.theme, D=DRESS[th]||DRESS.jungle; if(!win
       if(L>=7&&have<2&&p.kind!=='pad'){ const n=Math.min(5,Math.floor(L/2.4)), cx=(p.x0+p.x1)/2, cz=(p.z0+p.z1)/2;
         for(let i=0;i<n;i++){ const t=(i+.5)/n; const x=ew?p.x0+1+(L-2)*t:cx, z=ew?cz:p.z0+1+(L-2)*t; placeLumen({x,d:-z,y:p.top+1.1}); } lines++; }
       // 2) crate stash on a wide pad: two or three crates on the far edge, away from the waypoints
-      if(W>=6.5&&L>=6&&R()<.8){ pads++; const n=2+(R()<.45?1:0); const roll=R(); const ax=ew?'x':'z';
+      if(W>=6.5&&L>=6&&!(ew&&p.kind!=='pad'&&!p.branch)&&R()<.8){ pads++; const n=2+(R()<.45?1:0); const roll=R(); const ax=ew?'x':'z';
         // far edge: north for E/W lanes (seen from the side camera), west or east side for N lanes
         const side=R()<.5?-1:1; const ex=ew?null:(side<0?p.x0+1:p.x1-1), ez=ew?p.z0+1:null; const a0=(ew?p.x0:p.z0)+1.6, a1=(ew?p.x1:p.z1)-1.6;
         const start=a0+R()*Math.max(0,(a1-a0)-n*1.3);

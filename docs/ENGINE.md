@@ -44,6 +44,10 @@ LVX.level('2-1', {name:'2-1 Sentinel Steps', sub:'...', theme:'temple', sky:[...
 
 - **Edge guard:** walking/running off a ledge into a deadly drop is undone (you slide along the edge). Jumps, conveyors,
   tiles that move or drop, and drops onto a platform ≤ 7.6 m below are allowed. Landing grace is .34 m past an edge.
+- **Lane lock (side view):** on east–west paths (side camera) depth input is ignored and the player is pulled to the
+  lane's centre line, so you only move forward/back and can't step off the near or far side. Paths heading north
+  (camera behind) keep full left/right movement. Pads (turn points) and branch paths are `free`; `LV.laneLock=false`
+  turns it off. Pickups/crates on side lanes are put on the centre line.
 - **Jump pads:** up to 2.8 m across (`min(1.4, lane/2 − .15)` radius).
 - **Screen shake:** only from hazards within 12 m (`LV.shakeAt`).
 

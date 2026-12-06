@@ -102,6 +102,24 @@ LV.supportBelow=(x,z,top,depth,skip)=>{ for(const s of World.solids){ if(s===ski
   if(nx===x0) P.vel.x=0; if(nz===z0) P.vel.z=0;
   P.pos.set(nx,top,nz); P.vel.y=0; P.grounded=true; P.standingOn=st; P.groundY=top; P.coyoteTimer=0; P.group.position.copy(P.pos);
   return res; }; }
+/* lane lock (owner: "sideways runs: only straight and back, I can't see where I'm stepping"): on east/west paths (side camera)
+   depth input is ignored and Rumble is held on the path's centre line; mid-jump he is steered onto the line of the platform ahead/below.
+   Free: north paths (camera behind), pads (turn and checkpoint pads), optional branch ledges. */
+LV.laneLock=true;
+{ const locked=z=>z&&(z.dir==="E"||z.dir==="W")&&!z.free;
+  const standZone=p=>{ let b=null; for(const z of LV.zones){ if(p.x<z.x0-.35||p.x>z.x1+.35||p.z<z.z0-.6||p.z>z.z1+.6||Math.abs(z.y-p.y)>.7) continue; if(!b||Math.abs(z.y-p.y)<Math.abs(b.y-p.y)) b=z; } return b; };
+  const aheadZone=(x,p)=>{ let b=null; for(const z of LV.zones){ if(!locked(z)||x<z.x0-.3||x>z.x1+.3||p.z<z.z0-1.6||p.z>z.z1+1.6||z.y>p.y+1.2||z.y<p.y-8) continue; if(!b||z.y>b.y) b=z; } return b; };
+  let tz=null;
+  const _ul=updatePlayer; updatePlayer=function(dt){ if(!LV.on||!LV.laneLock) return _ul.apply(this,arguments);
+    const P=Player, p=P.pos;
+    if(P.grounded){ const z=standZone(p); if(locked(z)){ const s=P.standingOn; tz=s&&s.c&&s.c.z>=z.z0-3&&s.c.z<=z.z1+3?s.c.z:(z.z0+z.z1)/2; } else tz=null; }
+    else if(tz!=null){ /* airborne: only a jump that started on a side lane stays locked */ const z=aheadZone(p.x+P.vel.x*.3,p)||aheadZone(p.x,p); if(z) tz=(z.z0+z.z1)/2; }
+    if(tz==null) return _ul.apply(this,arguments);
+    const v=Input.vector; Input.vector=function(){ const r=v.apply(Input,arguments); const m=Math.hypot(r.x,r.z); r.x=Math.abs(r.x)>.3*m?Math.sign(r.x)*Math.min(1,m):0; r.z=0; return r; };
+    let res; try{ res=_ul.apply(this,arguments); } finally { Input.vector=v; }
+    if(!P.dead&&tz!=null){ const k=Math.min(1,dt*(P.grounded?14:10)); p.z+=(tz-p.z)*k; P.vel.z=0; P.group.position.z=p.z; }
+    return res; };
+  const _rl=Game.respawn.bind(Game); Game.respawn=function(){ tz=null; return _rl.apply(this,arguments); }; }
 const _rs=Game.respawn.bind(Game); Game.respawn=function(){ const r=_rs.apply(this,arguments); if(!LV.on) return r;
   const c=LV.cpCur, st=LV.route[0]; const x=c?c.x:st?st.x:0, z=c?c.z:st?st.z:-2, y=c?c.top:(st?(typeof st.y==='function'?st.y():st.y):0);
   Player.pos.set(x,y+.05,z); Player.vel.set(0,0,0); LV.lastY=y; LV.dying=false; LV.hzReset(); cam.init=false; LV.zone=null;
@@ -137,6 +155,7 @@ LV.bot=(function(){ const held=new Set(); const kd=c=>{ if(held.has(c)) return; 
     const edge=Player.grounded&&d>.8&&!sup(P.x+ex/d*.75,P.z+ez/d*.75,P.y);
     const foe=[...LV.HZ.walkers,...LV.HZ.guards].find(g=>{ if(g.dead) return false; const gx=g.ax==='x'?g.pos:g.other, gz=g.ax==='z'?g.pos:g.other; const dd=Math.hypot(gx-P.x,gz-P.z); return dd<2.8&&Math.abs(g.top-P.y)<.6&&(ex*(gx-P.x)+ez*(gz-P.z))>0; })||(LV.threats?LV.threats():[]).find(g=>{ const dd=Math.hypot(g.x-P.x,g.z-P.z); return dd<4.6&&dd>.3&&Math.abs(g.top-P.y)<.6&&((g.x-P.x)*(ex)+(g.z-P.z)*(ez))>=0; });
     if((foe||(w.j&&(P.y<top-.3||edge)&&(d<3.6||edge)))&&Player.grounded&&S.jt<=0){ kd('Space'); S.jt=.3; S.dj=w.dj?1:0; }
+    { const cr=Player.grounded&&d>.8&&World.crates.find(c=>!c.broken&&c.mesh&&Math.abs(c.mesh.position.y-.8-P.y)<.7&&Math.hypot(c.mesh.position.x-P.x,c.mesh.position.z-P.z)<2.1&&((c.mesh.position.x-P.x)*ex+(c.mesh.position.z-P.z)*ez)>0); const sh=(LV.HZ.shooters||[]).find(h=>!h.dead&&Math.abs(h.top-P.y)<.6&&Math.hypot(h.x-P.x,h.z-P.z)<2.2&&((h.x-P.x)*ex+(h.z-P.z)*ez)>0); if((cr||sh)&&!S.sp){ kd('KeyX'); S.sp=.2; } if(S.sp>0){ S.sp-=1/60; if(S.sp<=0){ ku('KeyX'); S.sp=0; } } }
     if(S.jt>0){ S.jt-=1/60; if(S.jt<=0) ku('Space'); }
     if(S.dj===1&&!Player.grounded&&S.jt<=0&&Player.vel.y<3){ kd('Space'); S.jt=.25; S.dj=2; }
     let dx=ex/(d||1), dz=ez/(d||1); if(d<.3){ dx=0; dz=0; }

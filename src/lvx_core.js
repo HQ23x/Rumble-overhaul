@@ -138,7 +138,9 @@ function Builder(L){
     const za=c.z+d.s*a, zb=c.z+d.s*b; return {x0:c.x+l0,x1:c.x+l1,z0:Math.min(za,zb),z1:Math.max(za,zb)}; };
   B.pt=(a,l)=>{ const c=B.c, d=DIRS[c.dir]; return d.ax==='x'?{x:c.x+d.s*a,z:c.z+(l||0)}:{x:c.x+(l||0),z:c.z+d.s*a}; };
   B.adv=(a)=>{ const p=B.pt(a,0); B.c.x=p.x; B.c.z=p.z; };
-  B.zone=(r,top,extra)=>{ LV.zones.push(Object.assign({x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,y:top,dir:B.c.dir,seg:B.seg,cam:B.camOverride||null},extra||{})); };
+  B.zone=(r,top,extra)=>{ LV.zones.push(Object.assign({x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,y:top,dir:B.c.dir,seg:B.seg,cam:B.camOverride||null,free:!!B.inBr},extra||{})); };
+  /* side-view lanes (E/W, not a pad, not an optional branch) lock depth movement: see LV.laneLock in lvx_run.js */
+  B.sideLane=()=>(B.c.dir==='E'||B.c.dir==='W')&&!B.inBr&&!(B.last&&B.last.kind==='pad');
   B.wp=(a,l,y,o)=>{ const p=B.pt(a,l); LV.route.push(Object.assign({x:p.x,z:p.z,y},o||{})); return LV.route[LV.route.length-1]; };
   B.piece=(p)=>{ p.theme=L.theme; p.seg=B.seg; p.dir=B.c.dir; LV.pieces.push(p); return p; };
   B.walk=(r,top,yTop)=>LV.walk.push({x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,yTop:yTop||top});
@@ -155,8 +157,8 @@ function Builder(L){
   B.plat=(len,o)=>{ o=o||{}; const gap=o.gap||0, dy=o.dy||0, w=o.w||B.c.w, off=o.off||0, kind=o.kind||'ledge';
     const top=B.c.y+dy, r=B.rect(gap,gap+len,off-w/2,off+w/2);
     const col=collider(r.x0,r.x1,top-(o.th||TH),top,r.z0,r.z1); if(o.slick) col.solid.slick=true; if(o.conv){ col.solid.data.conv=o.conv[0]; col.solid.data.convAxis=o.conv[1]; }
-    B.walk(r,top); B.zone(r,top,o.zone);
-    const p=B.piece({t:'plat',kind,x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,slick:!!o.slick,depth:o.depth}); Object.defineProperty(p,'solid',{value:col.solid,enumerable:false});
+    B.walk(r,top); B.zone(r,top,Object.assign(kind==='pad'?{free:true}:{},o.zone||{}));
+    const p=B.piece({t:'plat',branch:!!B.inBr,kind,x0:r.x0,x1:r.x1,z0:r.z0,z1:r.z1,top,slick:!!o.slick,depth:o.depth}); Object.defineProperty(p,'solid',{value:col.solid,enumerable:false});
     const T=THEMES[L.theme]||THEMES.jungle, fc=kind==='deck'||kind==='metal'?T.deck:T.rock, cap=kind==='deck'||kind==='metal'?T.deck:o.slick?0x9ad0e8:T.cap;
     const fb=reg(fbBox(r.x0,r.x1,top-(kind==='deck'?.5:Math.min(3,o.depth||2)),top,r.z0,r.z1,fc,cap,o.slick?{roughness:.25}:null)); LV.fallback.push(fb);
     let endWp=null; if(!o.noWp){ const jo=B.jumpOpts(gap,dy); const land=Math.min(gap+1.3,gap+len/2); B.wp(land,off,top,Object.assign(jo,(o.wait||B.c._nextWait)?{c:o.wait||B.c._nextWait}:{},o.wpo||{}));
@@ -171,9 +173,9 @@ function Builder(L){
     B.wp(-1.4,0,B.c.y); return B; };
   // ---- arcs of pickups over a jump (they teach the jump)
   B.arcApples=(gap,dy,off)=>{ const n=Math.max(1,Math.round(gap/2.2)); for(let i=1;i<=n;i++){ const t=i/(n+1), a=gap*t, h=B.c.y+dy*t+2.2*Math.sin(Math.PI*t)+.6; const p=B.pt(a,off||0); placeLumen({x:p.x,d:-p.z,y:h}); } };
-  B.apples=(n,o)=>{ o=o||{}; const r=B.last.r, top=B.last.top, len=B.last.len; for(let i=0;i<n;i++){ const a=-len+len*(i+.5)/n; const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:top+1.1+(o.h||0)}); } return B; };
-  B.crate=(type,a,o)=>{ o=o||{}; const p=B.pt(a==null?-B.last.len/2:a,(o.off!=null?o.off:B.c.lat)); elevCrate(type,p.x,-p.z,(o.y!=null?o.y:B.last.top)+(o.stack||0)*1.6); return B; };
-  B.relic=(a,o)=>{ o=o||{}; const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:(o.y!=null?o.y:B.last.top)+1.4,kind:'relic'}); return B; };
+  B.apples=(n,o)=>{ o=o||{}; if(B.sideLane()) o=Object.assign({},o,{off:B.c.lat}); const r=B.last.r, top=B.last.top, len=B.last.len; for(let i=0;i<n;i++){ const a=-len+len*(i+.5)/n; const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:top+1.1+(o.h||0)}); } return B; };
+  B.crate=(type,a,o)=>{ o=o||{}; if(B.sideLane()&&(o.off!=null||o.stack)){ /* side lane: on the centre line, never stacked (a 2-high stack is a 3.2 m wall) */ if(a==null) a=-B.last.len/2; if(o.stack) a+=(a<0?-1:1)*1.9*o.stack; o=Object.assign({},o,{off:B.c.lat,stack:0}); } const p=B.pt(a==null?-B.last.len/2:a,(o.off!=null?o.off:B.c.lat)); elevCrate(type,p.x,-p.z,(o.y!=null?o.y:B.last.top)+(o.stack||0)*1.6); return B; };
+  B.relic=(a,o)=>{ o=o||{}; if(B.sideLane()&&o.off!=null) o=Object.assign({},o,{off:B.c.lat}); const p=B.pt(a,o.off||B.c.lat); placeLumen({x:p.x,d:-p.z,y:(o.y!=null?o.y:B.last.top)+1.4,kind:'relic'}); return B; };
   // ---- checkpoint on the current platform
   B.cp=(a)=>{ const p=B.pt(a==null?-Math.min(2,B.last.len/2):a,B.c.lat); const c={x:p.x,z:p.z,top:B.last.top,crate:elevCrate('checkpoint',p.x,-p.z,B.last.top)}; LV.cps.push(c); LV.route[LV.route.length-1].cp=LV.cps.length;
     // keep patrols off the respawn spot: a walker on this platform whose beat covers the checkpoint keeps to the roomier side
@@ -182,7 +184,7 @@ function Builder(L){
     return B; };
   B.goal=(a)=>{ const p=B.pt(a==null?-B.last.len/2:a,B.c.lat); LV.goal={x:p.x,z:p.z,top:B.last.top,r:B.last.r}; B.wp(a==null?-B.last.len/2:a,B.c.lat,B.last.top); return B; };
   // ---- side branch: build an optional bit (secret alcove, upper route) with a copy of the cursor; it is not on the bot route
-  B.branch=(fn)=>{ const save=JSON.parse(JSON.stringify(B.c)), rl=LV.route.length, seg=B.seg, last=B.last; fn(B); LV.route.length=rl; Object.assign(B.c,save); B.seg=seg; B.last=last; return B; };
+  B.branch=(fn)=>{ const save=JSON.parse(JSON.stringify(B.c)), rl=LV.route.length, seg=B.seg, last=B.last, ib=B.inBr; B.inBr=true; try{ fn(B); } finally { B.inBr=ib; } LV.route.length=rl; Object.assign(B.c,save); B.seg=seg; B.last=last; return B; };
   return B; }
 LV.Builder=Builder;
 LV.DIRS=DIRS; LV.TH=TH; LV.solidOut=solidOut; LV.solidIn=solidIn;
